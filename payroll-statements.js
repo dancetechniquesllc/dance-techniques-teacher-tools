@@ -44,7 +44,7 @@
     function newPage() {
       page = doc.addPage([612,792]); y = 685;
       if (logo) page.drawImage(logo,{ x:38,y:723,width:48,height:48 });
-      text('DANCE TECHNIQUES',96,752,12,true);text('PAY STATEMENT',96,737,8);
+      text('DANCE TECHNIQUES',96,752,12,true);text(s.statementKind==='adjustment'?'SUPPLEMENTAL ADJUSTMENT STUB':'PAY STATEMENT',96,737,8);
       text(s.teacher.name,330,754,16,true);text(`Pay period: ${new Date(s.month+'-01T12:00:00').toLocaleDateString('en-US',{month:'long',year:'numeric'})}`,330,737,9);text(`Pay date: ${dateLabel(s.payDate)}`,330,723,9);
       page.drawLine({ start:{x:38,y:710},end:{x:574,y:710},thickness:.5,color:rgb(.75,.75,.75) });
       text(`Page ${doc.getPageCount()}`,535,26,8);text('Dance Techniques - Private pay statement',38,26,8);
@@ -64,12 +64,19 @@
     }
     newPage();
     const monthName=new Date(`${s.month}-01T12:00:00`).toLocaleDateString('en-US',{month:'long'});
+    if(s.statementKind==='adjustment'){
+      heading('Separate Payroll Adjustment');
+      table(['Adjustment Summary','Amount'],[['Approved Prior Working Hours',dollars(s.earnings)],['TOTAL ADJUSTMENT',dollars(s.payment)]],[400,136]);
+      for(const line of wrap(s.adjustmentReason || 'Approved working hours from earlier payroll periods.',536,10)){text(line,38,y,10);y-=15;}
+      text('Separate from the original pay statement. This document does not initiate a payment.',38,y-6,9);y-=34;
+    } else {
     table(['Payment Summary','Amount'],[
       [`TOTAL ${monthName.toUpperCase()} EARNINGS`,dollars(s.earnings)],
       [`${monthName} 1 Payment`,dollars((s.sequence===1?s.payment:s.firstPayment)-(s.advanceCredit||0))],
       ...(s.advanceCredit ? [['Advance Applied', dollars(s.advanceCredit)]] : []),
       [s.sequence===1?`ESTIMATED ${monthName.toUpperCase()} 15 PAYMENT`:`${monthName} 15 Payment`,dollars(s.sequence===1?Math.max(0,s.earnings-s.payment):s.payment)]
     ],[400,136]);
+    }
     heading('Earnings Breakdown');
     const lineGroups=group(s.lines,row=>row.type);
     table(['Earnings','Amount'],[...Object.entries(lineGroups).map(([type,rs])=>[({'Own Student Pay':'Own Student Earnings','Student Pay':'Student Earnings'}[type]||type),dollars(sum(rs))]),
@@ -88,7 +95,7 @@
       table(['Tuition Type','Enrolled','Included','Rate','Earnings'],sorted.map(([label,rs])=>[label,countLabel(rs.length),countLabel(rs.filter(r=>!r.held&&r.amount>0).length),[...new Set(rs.map(r=>dollars(r.rate)))].join(' / ')||'-',dollars(sum(rs))]).concat([['TOTAL',String(own.length),String(own.filter(r=>!r.held&&r.amount>0).length),'',dollars(sum(own))]]),[216,60,60,90,110]);
     }
     if(founding){heading('Prorated Tuition');table(['Tuition Type','Included','Earnings'],[.25,.5,.75].map(f=>{const rs=own.filter(r=>r.fraction===f);return [`Prorated - ${f*100}%`,countLabel(rs.filter(r=>!r.held).length),dollars(sum(rs))]}),[366,70,100]);}
-    table(['PAID TO DATE - RECORDED PAYMENTS','Amount'],[[`September 1, ${Number(s.month.slice(0,4))-(Number(s.month.slice(5))<9?1:0)} - ${dateLabel(s.payDate)}`,dollars(s.paidToDate)]],[400,136]);
+    if(s.statementKind!=='adjustment') table(['PAID TO DATE - RECORDED PAYMENTS','Amount'],[[`September 1, ${Number(s.month.slice(0,4))-(Number(s.month.slice(5))<9?1:0)} - ${dateLabel(s.payDate)}`,dollars(s.paidToDate)]],[400,136]);
     if ((!founding && own.length) || s.commissions.length) {
       newPage();
       if (own.length) {
@@ -108,7 +115,7 @@
     }
     const classes=s.lines.filter(r=>['Class Pay','Makeup Class'].includes(r.type));
     if(classes.length){newPage();heading('Dance Classes');table(['Date / Dance Class','Enrolled','Base','Commission','Earnings'],classes.map(r=>[`${r.date} / ${r.school} / ${r.className}`,String(r.enrolledCount),dollars(r.base),dollars(r.commission),dollars(r.amount)]),[276,60,65,65,70]);}
-    const hours=s.lines.filter(r=>['Working Hours','Scheduled Event'].includes(r.type));
+    const hours=s.lines.filter(r=>['Working Hours','Scheduled Event','Prior Payroll Credit'].includes(r.type));
     if(hours.length){heading('Working Hours - Registrations, Demos, etc.');table(['Description','Hours','Earnings'],hours.map(r=>[r.description,String(r.hours||''),dollars(r.amount)]),[366,70,100]);}
     // Keep each own school together. Large rosters use three columns without shrinking other pages.
     for(const [school,rs] of Object.entries(group(own,r=>r.school))) {

@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <title>My Dance Techniques</title>
   <script src="vendor/pdf-lib-1.17.1.min.js"></script>
-<script src="payroll-statements.js?v=20261007-effective-date-proration"></script>
+<script src="payroll-statements.js?v=20261129-supplemental-adjustment"></script>
 <script src="teacher-work-clock.js?v=20261118-payroll-rollover"></script>
 <script src="enrollment-tuition-confirmation.js"></script>
 <script>
@@ -26909,11 +26909,11 @@
       const depositLabel = nextPayrollDate(homeWidgetDate).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
       setText("payday-classes-taught", classesLabel);
       setText("payday-next-deposit", `Next payroll date: ${depositLabel}`);
-      const payStubs = Array.isArray(profileTeacher.payStubs) ? profileTeacher.payStubs.slice().sort((a, b) => b.payDate.localeCompare(a.payDate)) : [];
+      const payStubs = Array.isArray(profileTeacher.payStubs) ? profileTeacher.payStubs.slice().sort((a, b) => b.payDate.localeCompare(a.payDate) || String(b.issuedAt || "").localeCompare(String(a.issuedAt || ""))) : [];
       const payBadge = document.getElementById("pay-home-badge");
       const payAlert = document.getElementById("pay-home-alert");
       let viewedPayStub="";try{viewedPayStub=localStorage.getItem(`dt-viewed-pay-stub:${profileTeacher.id}`)||"";}catch{}
-      const hasUnseenPayStub=Boolean(payStubs.length&&payStubs[0].payDate!==viewedPayStub);
+      const hasUnseenPayStub=Boolean(payStubs.length&&(payStubs[0].statementId || payStubs[0].payDate)!==viewedPayStub);
       if (payBadge) {
         payBadge.textContent = hasUnseenPayStub ? "1" : "";
         payBadge.hidden = !hasUnseenPayStub;
@@ -26925,12 +26925,13 @@
         stubList.innerHTML = payStubs.length ? payStubs.map((stub, index) => {
           const group = ["Most Recent Payday", "Previous Paydays"][index];
           const amount = stub.amount ?? stub.statement?.payment;
-          const subtitle = amount != null && amount !== "" && Number.isFinite(Number(amount)) ? payrollCurrency(amount) : "Amount Unavailable";
+          const statementLabel = stub.statement?.statementKind === "adjustment" ? "Adjustment · " : "";
+          const subtitle = statementLabel + (amount != null && amount !== "" && Number.isFinite(Number(amount)) ? payrollCurrency(amount) : "Amount Unavailable");
           return `
             ${group ? `<h3 class="payday-divider"><span class="signature-sparkle" aria-hidden="true">✦</span>${group}<span class="signature-sparkle" aria-hidden="true">✦</span></h3>` : ""}
             <div class="stub">
-              <div><strong>${escapeText(formatPayDate(stub.payDate))}</strong><small>${escapeText(subtitle)}</small></div>
-              <div class="stub-actions"><button class="secondary" type="button" data-view-stub="${escapeText(stub.payDate)}" data-dt-action-icon="view" aria-label="View Pay Statement for ${escapeText(formatPayDate(stub.payDate))}" title="View Pay Statement for ${escapeText(formatPayDate(stub.payDate))}"></button><button class="secondary" type="button" data-download-stub="${escapeText(stub.payDate)}" data-dt-action-icon="download" aria-label="Download Pay Statement for ${escapeText(formatPayDate(stub.payDate))}" title="Download Pay Statement for ${escapeText(formatPayDate(stub.payDate))}"></button></div>
+              <div><strong>${escapeText(formatPayDate(stub.payDate))}${stub.statement?.statementKind === "adjustment" ? " · Adjustment" : ""}</strong><small>${escapeText(subtitle)}</small></div>
+              <div class="stub-actions"><button class="secondary" type="button" data-view-stub="${escapeText(stub.statementId || stub.payDate)}" data-dt-action-icon="view" aria-label="View Pay Statement for ${escapeText(formatPayDate(stub.payDate))}" title="View Pay Statement for ${escapeText(formatPayDate(stub.payDate))}"></button><button class="secondary" type="button" data-download-stub="${escapeText(stub.statementId || stub.payDate)}" data-dt-action-icon="download" aria-label="Download Pay Statement for ${escapeText(formatPayDate(stub.payDate))}" title="Download Pay Statement for ${escapeText(formatPayDate(stub.payDate))}"></button></div>
             </div>
           `;
         }).join("") : `<div class="stub"><div><strong>No Paydays Available Yet</strong><small>Your payday records will appear here when they are added.</small></div></div>`;
@@ -27490,8 +27491,8 @@
     };
 
     const clearPayStubNotification = () => {
-      const latest=[...(profileTeacher.payStubs||[])].sort((a,b)=>String(b.payDate||"").localeCompare(String(a.payDate||"")))[0]?.payDate||"viewed";
-      try{localStorage.setItem(`dt-viewed-pay-stub:${profileTeacher.id}`,latest);}catch{}
+      const latest=[...(profileTeacher.payStubs||[])].sort((a,b)=>String(b.payDate||"").localeCompare(String(a.payDate||"")) || String(b.issuedAt||"").localeCompare(String(a.issuedAt||"")))[0];const latestKey=latest?.statementId||latest?.payDate||"viewed";
+      try{localStorage.setItem(`dt-viewed-pay-stub:${profileTeacher.id}`,latestKey);}catch{}
       const badge=document.getElementById("pay-home-badge");if(badge){badge.hidden=true;badge.classList.add("cleared");badge.textContent="";}
       const alert=document.getElementById("pay-home-alert");if(alert)alert.hidden=true;
     };
@@ -35593,7 +35594,7 @@
       }
       const grouped = profileTeacher.payStubs
         .slice()
-        .sort((a, b) => b.payDate.localeCompare(a.payDate))
+        .sort((a, b) => b.payDate.localeCompare(a.payDate) || String(b.issuedAt || "").localeCompare(String(a.issuedAt || "")))
         .reduce((years, stub) => {
           const year = stub.payDate.slice(0, 4);
           if (!years[year]) years[year] = [];
@@ -35607,10 +35608,10 @@
             <div class="stub-row">
               <div>
                 <strong>${formatPayDate(stub.payDate)}</strong>
-                <small>${escapeText(stub.filename)}</small>
+                <small>${stub.statement?.statementKind === "adjustment" ? "Adjustment · " : ""}${escapeText(stub.filename)}</small>
               </div>
               <div class="stub-actions">
-                <button class="secondary" type="button" data-view-stub="${escapeText(stub.payDate)}" data-dt-action-icon="view" aria-label="View Pay Statement for ${escapeText(formatPayDate(stub.payDate))}" title="View Pay Statement for ${escapeText(formatPayDate(stub.payDate))}"></button><button class="secondary" type="button" data-download-stub="${escapeText(stub.payDate)}" data-dt-action-icon="download" aria-label="Download Pay Statement for ${escapeText(formatPayDate(stub.payDate))}" title="Download Pay Statement for ${escapeText(formatPayDate(stub.payDate))}"></button>
+                <button class="secondary" type="button" data-view-stub="${escapeText(stub.statementId || stub.payDate)}" data-dt-action-icon="view" aria-label="View Pay Statement for ${escapeText(formatPayDate(stub.payDate))}" title="View Pay Statement for ${escapeText(formatPayDate(stub.payDate))}"></button><button class="secondary" type="button" data-download-stub="${escapeText(stub.statementId || stub.payDate)}" data-dt-action-icon="download" aria-label="Download Pay Statement for ${escapeText(formatPayDate(stub.payDate))}" title="Download Pay Statement for ${escapeText(formatPayDate(stub.payDate))}"></button>
                 <button class="danger-btn" type="button" data-delete-stub="${escapeText(stub.payDate)}">Delete</button>
               </div>
             </div>
@@ -49505,11 +49506,11 @@
       if (subtitle) subtitle.innerHTML = `${escapeText(fullName(teacher))} <span class="signature-sparkle" aria-hidden="true">✦</span> ${escapeText(tier)}`;
       body.innerHTML = stubs.length ? stubs.map((stub) => `
         <div class="payroll-stub-record">
-          <strong class="payroll-stub-record-date">${escapeText(formatPayDate(stub.payDate))}</strong>
+          <strong class="payroll-stub-record-date">${escapeText(formatPayDate(stub.payDate))}${stub.statement?.statementKind === "adjustment" ? " · Adjustment" : ""}</strong>
           ${stub.amount != null ? `<span class="payroll-stub-record-amount">${payrollCurrency(stub.amount)}</span>` : ""}
           <div class="payroll-stub-record-actions">
-            <button class="secondary" type="button" data-director-download-stub="${escapeText(teacher.id)}" data-director-stub-date="${escapeText(stub.payDate)}" data-dt-action-icon="view" aria-label="View Pay Statement for ${escapeText(formatPayDate(stub.payDate))}" title="View Pay Statement for ${escapeText(formatPayDate(stub.payDate))}"></button>
-            <button class="secondary" type="button" data-director-download-stub="${escapeText(teacher.id)}" data-director-stub-date="${escapeText(stub.payDate)}" data-save-pdf="true" data-dt-action-icon="download" aria-label="Save ${escapeText(formatPayDate(stub.payDate))} Pay Statement to Device" title="Save ${escapeText(formatPayDate(stub.payDate))} Pay Statement to Device"></button>
+            <button class="secondary" type="button" data-director-download-stub="${escapeText(teacher.id)}" data-director-stub-date="${escapeText(stub.statementId || stub.payDate)}" data-dt-action-icon="view" aria-label="View Pay Statement for ${escapeText(formatPayDate(stub.payDate))}" title="View Pay Statement for ${escapeText(formatPayDate(stub.payDate))}"></button>
+            <button class="secondary" type="button" data-director-download-stub="${escapeText(teacher.id)}" data-director-stub-date="${escapeText(stub.statementId || stub.payDate)}" data-save-pdf="true" data-dt-action-icon="download" aria-label="Save ${escapeText(formatPayDate(stub.payDate))} Pay Statement to Device" title="Save ${escapeText(formatPayDate(stub.payDate))} Pay Statement to Device"></button>
           </div>
         </div>`).join("") : `<div class="payroll-placeholder">No finalized pay stubs yet.</div>`;
     };
@@ -49558,17 +49559,20 @@
     const applyIssuedPayrollStatements = (records) => {
       teachers.forEach(teacher => {
         const issued = records.filter(record => record.teacher_id === teacher.id);
-        teacher.payStubs = (teacher.payStubs || []).filter(stub => !issued.some(record => record.payday === stub.payDate));
+        teacher.payStubs = (teacher.payStubs || []).filter(stub => !issued.some(record => record.id === stub.statementId || (!stub.statementId && record.payday === stub.payDate)));
         issued.forEach(record => teacher.payStubs.push({ statementId: record.id, payDate: record.payday,
-          filename: `${teacher.id}-${record.payday}-pay-stub.pdf`, amount: record.snapshot.payment,
+          filename: `${teacher.id}-${record.payday}${record.snapshot.statementKind === "adjustment" ? `-adjustment-${record.id}` : ""}-pay-stub.pdf`, issuedAt:record.created_at, amount: record.snapshot.payment,
           finalized: true, statement: record.snapshot }));
       });
     };
     const loadIssuedPayrollStatements = async () => {
       if (!window.dtSupabase || document.body.dataset.tourMode === "true") return;
-      const { data, error } = await window.dtSupabase.from("payroll_statement_documents").select("id,teacher_id,payday,snapshot").order("payday", { ascending: false });
-      if (error) throw new Error("Pay statements could not load. Please try again.");
-      applyIssuedPayrollStatements(data || []);
+      const [regular, supplements] = await Promise.all([
+        window.dtSupabase.from("payroll_statement_documents").select("id,teacher_id,payday,snapshot,created_at").order("payday", { ascending: false }),
+        window.dtSupabase.from("payroll_statement_supplements").select("id,teacher_id,payday,snapshot,created_at").order("created_at", { ascending: false })
+      ]);
+      if (regular.error || supplements.error) throw new Error("Pay statements could not load. Please try again.");
+      applyIssuedPayrollStatements([...(regular.data || []), ...(supplements.data || [])]);
     };
     const viewIssuedPayStatement = async (bytes) => {
       const dialog = document.getElementById("issued-statement-view");
@@ -49621,7 +49625,7 @@
       try {
         if(!download&&String(teacherId)===String(profileTeacher.id))clearPayStubNotification();
         const teacher = teachers.find(t => t.id === teacherId);
-        const stub = teacher?.payStubs?.find(s => s.payDate === payDate);
+        const stub = teacher?.payStubs?.find(s => s.statementId === payDate) || teacher?.payStubs?.find(s => s.payDate === payDate && s.statement?.statementKind !== "adjustment");
         if (!stub?.statement) { showToast("This older entry has no issued PDF. Please ask the director."); return; }
         const logo = await fetch("assets/dance-techniques-logo-only.png").then(r => { if (!r.ok) throw new Error("Logo could not load"); return r.arrayBuffer(); });
         const bytes = await DTPayrollStatements.pdf(stub.statement, logo);
