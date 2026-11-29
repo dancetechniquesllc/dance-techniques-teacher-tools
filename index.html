@@ -35509,7 +35509,7 @@
           const name = teacherNameForMessages(teacher);
           const direct = privateThreads.filter(thread => thread.otherProfileId === teacher.id || (!thread.otherProfileId && thread.participants.includes("Admin") && thread.participants.includes(name)));
           const latest = latestThreadMessage(orderedMessageThreads(direct)[0] || {messages:[]});
-          const unread = direct.reduce((sum,thread) => sum + (thread.otherProfileId ? thread.messages.filter(message => message.authorId !== window.dtCurrentProfile?.id && !message.readBy.length).length : Number(Boolean(isThreadUnreadFor(thread,"Admin")))), 0);
+          const unread = direct.reduce((sum,thread) => sum + (thread.otherProfileId ? thread.messages.filter(message => message.authorId !== window.dtCurrentProfile?.id && !(Array.isArray(message.readByIds) ? message.readByIds.includes(window.dtCurrentProfile?.id) : (message.readBy || []).length)).length : Number(Boolean(isThreadUnreadFor(thread,"Admin")))), 0);
           return {teacher,name,direct,latest,unread};
         }).sort((a,b) => (Date.parse(b.latest?.createdAt) || b.direct[0]?.activityOrder || 0) - (Date.parse(a.latest?.createdAt) || a.direct[0]?.activityOrder || 0) || a.name.localeCompare(b.name));
       const selected = list.find(item => item.teacher.id === selectedStaffTeacherId) || list[0];

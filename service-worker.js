@@ -1,4 +1,4 @@
-const CACHE_NAME = "my-dance-techniques-v381-payroll-supplemental-stubs";
+const CACHE_NAME = "my-dance-techniques-v382-payroll-supplemental-startup";
 const CORE_ASSETS = [
   "./staff-messages.css",
   "./resource-library.css",
