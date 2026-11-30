@@ -107,8 +107,23 @@
     }
   }
 
+  // Retry the actual session write after freeing disposable history. A one-byte
+  // probe can succeed even when there is insufficient room for a full session.
+  const sessionStorage = {
+    getItem: (key) => window.localStorage.getItem(key),
+    removeItem: (key) => window.localStorage.removeItem(key),
+    setItem: (key, value) => {
+      try {
+        window.localStorage.setItem(key, value);
+      } catch (error) {
+        if (!['QuotaExceededError', 'NS_ERROR_DOM_QUOTA_REACHED'].includes(error?.name)) throw error;
+        window.localStorage.removeItem("dt-teacher-tools-prototype-v1:history");
+        window.localStorage.setItem(key, value);
+      }
+    }
+  };
   const client = window.supabase.createClient(projectUrl, publishableKey, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: sessionStorage }
   });
   window.dtSupabase = client;
   let teacherProfileResolutionTimer = 0;
@@ -248,23 +263,40 @@
     if (window.dtCurrentProfile?.id === profile.id) setGateState("ready");
   };
 
+  let signInPending = false;
   form?.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (signInPending) return;
+    signInPending = true;
     message.classList.remove("auth-success");
     message.textContent = "";
     submitButton.disabled = true;
     submitButton.textContent = "Signing In…";
-    const { data, error } = await client.auth.signInWithPassword({
-      email: emailInput.value.trim(),
-      password: passwordInput.value
-    });
-    submitButton.disabled = false;
-    submitButton.textContent = "Sign In";
-    if (error) {
-      message.textContent = friendlyAuthError(error);
-      return;
+    const slowSignInTimer = window.setTimeout(() => {
+      message.textContent = "Sign-in is taking longer than expected. Close any other My DT windows, then reopen the app if this does not finish.";
+    }, 25000);
+    try {
+      const { error } = await client.auth.signInWithPassword({
+        email: emailInput.value.trim(),
+        password: passwordInput.value
+      });
+      if (error) {
+        message.textContent = friendlyAuthError(error);
+        return;
+      }
+      message.textContent = "Opening your account…";
+    } catch (error) {
+      if (['QuotaExceededError', 'NS_ERROR_DOM_QUOTA_REACHED'].includes(error?.name)) {
+        message.textContent = "My DT could not save your secure sign-in because this app’s storage is full. Your current records have not been removed. Please contact Dance Techniques for help freeing space.";
+      } else {
+        message.textContent = friendlyAuthError(error);
+      }
+    } finally {
+      window.clearTimeout(slowSignInTimer);
+      signInPending = false;
+      submitButton.disabled = false;
+      submitButton.textContent = "Sign In";
     }
-    message.textContent = "Opening your Teacher Tools profile…";
   });
 
   const clearAuthenticatedProfile = () => {

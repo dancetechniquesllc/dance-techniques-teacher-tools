@@ -1,4 +1,4 @@
-const CACHE_NAME = "my-dance-techniques-v382-payroll-supplemental-startup";
+const CACHE_NAME = "my-dance-techniques-v383-signin-storage-recovery";
 const CORE_ASSETS = [
   "./staff-messages.css",
   "./resource-library.css",

@@ -21191,6 +21191,26 @@
     .teacher-measurements-class.is-active { background: var(--blush); border-color: var(--berry); }
     .teacher-measurements-student { display: grid; justify-items: center; gap: 10px; padding: 18px; border: 1px solid var(--border); border-radius: 22px; background: var(--surface-soft); text-align: center; }
     .teacher-measurements-photo { display: grid; place-items: center; width: 92px; height: 92px; overflow: hidden; border: 4px solid var(--lavender); border-radius: 50%; background: var(--lavender-soft); color: var(--berry); font-size: 25px; font-weight: 900; }
+    .teacher-measurements-camera { display:grid; place-items:center; width:44px; height:44px; margin:8px auto 0; padding:10px; border:1px solid var(--gold); border-radius:50%; background:var(--gold); color:var(--paper); cursor:pointer; }
+    .teacher-measurements-camera svg { width:23px; height:23px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; }
+    .teacher-measurements-camera:focus-visible { outline:3px solid var(--gold); outline-offset:3px; }
+    .photo-frame-modal.is-measurements-frame { z-index:12020; }
+    .photo-frame-modal.is-measurements-frame .photo-frame-picker { display:none; }
+    .teacher-measurements-jump { justify-self:center; border:0; border-radius:999px; background:var(--brick, #944A53); color:white; font-weight:800; padding:10px 24px; min-height:44px; cursor:pointer; }
+    .teacher-measurements-jump-dialog { width:min(500px,calc(100vw - 28px)); max-height:80svh; overflow:auto; box-sizing:border-box; border:1px solid var(--blush, #efd2ce); border-radius:24px; padding:20px; background:var(--paper, #fffaf6); color:var(--ink, #2c2422); }
+    .teacher-measurements-jump-dialog::backdrop { background:rgb(35 25 24 / .6); }
+    .teacher-measurements-jump-dialog header { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:18px; }
+    .teacher-measurements-jump-dialog h3 { margin:0; color:var(--brick, #944A53); }
+    .teacher-measurements-jump-dialog [data-close-measurements-jump] { width:40px; height:40px; border:0; border-radius:50%; background:transparent; color:inherit; font-size:26px; cursor:pointer; }
+    .teacher-measurements-jump-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(92px,1fr)); gap:18px 12px; }
+    .teacher-measurements-jump-dancer { display:flex; flex-direction:column; align-items:center; gap:8px; border:0; border-radius:16px; background:transparent; color:inherit; padding:4px; font-weight:800; cursor:pointer; }
+    .teacher-measurements-jump-photo { display:grid; place-items:center; width:68px; height:68px; border:3px solid var(--lavender); border-radius:50%; overflow:hidden; background:var(--lavender-soft); color:var(--berry); font-size:22px; }
+    .teacher-measurements-jump-photo img { width:100%; height:100%; object-fit:cover; }
+    .teacher-measurements-jump-dancer[aria-current="true"] .teacher-measurements-jump-photo { border-color:var(--brick, #944A53); }
+    .teacher-measurements-jump-dancer.is-measured { color:var(--muted); }
+    .teacher-measurements-jump-dancer.is-measured .teacher-measurements-jump-photo { filter:grayscale(1); opacity:.55; }
+    .teacher-measurements-jump-dancer:focus-visible,.teacher-measurements-jump:focus-visible { outline:3px solid var(--gold); outline-offset:3px; }
+    .teacher-measurements-jump-error { font-size:13px; color:var(--brick, #944A53); }
     .teacher-measurements-photo img { width: 100%; height: 100%; object-fit: cover; }
     .teacher-measurements-student h4 { margin: 0; font-size: 24px; }
     .teacher-measurements-student > small { color: var(--muted); font-weight: 750; }
@@ -41336,12 +41356,21 @@
     let teacherMeasurementsClassId = "";
     let teacherMeasurementsStudentIndex = 0;
     let teacherMeasurementsSaving = false;
+    const teacherMeasurementQueues = new Map();
     const teacherMeasurementClassesForSchool = (schoolName) => teacherMeasurementAccessibleClasses().filter((rosterClass) => (
       enrollmentSchoolNameMatches(rosterClass.schoolName, schoolName)
     ));
     const teacherMeasurementStudents = () => {
       const rosterClass = teacherMeasurementAccessibleClasses().find((item) => item.id === teacherMeasurementsClassId);
-      return rosterClass ? teacherRosterAttendanceStudents(rosterClass) : [];
+      if (!rosterClass) return [];
+      const students = teacherRosterAttendanceStudents(rosterClass);
+      if (!teacherMeasurementQueues.has(rosterClass.id)) {
+        const ordered = students.filter(student => !teacherStudentMeasurementsComplete(student))
+          .concat(students.filter(student => teacherStudentMeasurementsComplete(student)));
+        teacherMeasurementQueues.set(rosterClass.id, ordered.map(student => student.id));
+      }
+      const positions = new Map(teacherMeasurementQueues.get(rosterClass.id).map((id,index) => [id,index]));
+      return students.slice().sort((a,b) => (positions.get(a.id) ?? Infinity) - (positions.get(b.id) ?? Infinity));
     };
     const teacherMeasurementValue = (student, key) => {
       const saved = student?.additionalInformation?.costume_measurements || student?.measurements || {};
@@ -41372,7 +41401,7 @@
       const isBoy = ["male", "boy", "m"].includes(String(student.gender || "").trim().toLowerCase());
       content.innerHTML = `<section class="teacher-measurements-student">
         <span class="teacher-measurements-photo">${student.photo ? `<img src="${rosterSafe(student.photo)}" alt="">` : rosterSafe(rosterStudentInitials(student))}</span>
-        <div><h4>${rosterSafe(rosterStudentFullName(student))}</h4><small>${rosterSafe(rosterAge(student.birthdate))}</small></div>
+        <div><h4>${rosterSafe(rosterStudentFullName(student))}</h4><small>${rosterSafe(rosterAge(student.birthdate))}</small><button class="teacher-measurements-camera" type="button" data-measurements-photo-frame aria-label="Take a Measurements Photo of ${rosterSafe(rosterStudentFullName(student))}" title="Measurements Photo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg></button></div>
         <div class="teacher-measurements-fields">
           <label>Chest (Inches)<span class="teacher-measurements-input"><input type="number" min="0" step="0.5" inputmode="decimal" data-measurement-field="chest" value="${rosterSafe(teacherMeasurementValue(student, "chest"))}"><button class="teacher-measurements-half" type="button" data-measurements-half aria-label="Add half an inch to chest">+ ½</button></span></label>
           <label>Waist (Inches)<span class="teacher-measurements-input"><input type="number" min="0" step="0.5" inputmode="decimal" data-measurement-field="waist" value="${rosterSafe(teacherMeasurementValue(student, "waist"))}"><button class="teacher-measurements-half" type="button" data-measurements-half aria-label="Add half an inch to waist">+ ½</button></span></label>
@@ -41381,6 +41410,7 @@
           ${isBoy ? `<label>Length (Inches)<span class="teacher-measurements-input"><input type="number" min="0" step="0.5" inputmode="decimal" data-measurement-field="length" value="${rosterSafe(teacherMeasurementValue(student, "length"))}"><button class="teacher-measurements-half" type="button" data-measurements-half aria-label="Add half an inch to length">+ ½</button></span></label>` : ""}
         </div>
         <div class="teacher-measurements-carousel"><button class="teacher-measurements-arrow" type="button" data-measurements-step="-1" aria-label="Previous dancer">‹</button><span class="teacher-measurements-progress">${teacherMeasurementsStudentIndex + 1} of ${students.length}${teacherMeasurementsSaving ? " · Saving…" : ""}</span><button class="teacher-measurements-arrow" type="button" data-measurements-step="1" aria-label="Next dancer">›</button></div>
+        <button class="teacher-measurements-jump" type="button" data-measurements-jump aria-haspopup="dialog">Jump To…</button>
       </section>`;
     };
     const saveCurrentTeacherMeasurements = async () => {
@@ -41406,6 +41436,48 @@
       }catch(error){errorLine.textContent="Measurements could not be saved. "+(error.message||"Please try again.");return false;}
       finally{teacherMeasurementsSaving=false;}
     };
+    const openTeacherMeasurementJump = () => {
+      if (teacherMeasurementsSaving || document.querySelector(".teacher-measurements-jump-dialog")) return;
+      const students = teacherMeasurementStudents();
+      if (!students.length) return;
+      const dialog = document.createElement("dialog");
+      dialog.className = "teacher-measurements-jump-dialog";
+      dialog.setAttribute("aria-labelledby", "teacher-measurements-jump-title");
+      dialog.innerHTML = `<header><h3 id="teacher-measurements-jump-title">Jump To…</h3><button type="button" data-close-measurements-jump aria-label="Close Jump To">×</button></header><div class="teacher-measurements-jump-grid"></div><p role="alert" class="teacher-measurements-jump-error"></p>`;
+      const close = () => { dialog.close(); dialog.remove(); document.querySelector("[data-measurements-jump]")?.focus(); };
+      dialog.querySelector("[data-close-measurements-jump]").addEventListener("click", close);
+      dialog.addEventListener("cancel", event => { event.preventDefault(); close(); });
+      dialog.addEventListener("click", event => { if (event.target === dialog) { const r=dialog.getBoundingClientRect(); if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)close(); } });
+      const grid = dialog.querySelector(".teacher-measurements-jump-grid");
+      for (const [index,student] of students.entries()) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "teacher-measurements-jump-dancer" + (teacherStudentMeasurementsComplete(student) ? " is-measured" : "");
+        button.setAttribute("aria-label", `Jump to ${rosterStudentFullName(student)} Measurements`);
+        button.setAttribute("aria-current", String(index === teacherMeasurementsStudentIndex));
+        const first = student.firstName || rosterStudentFullName(student).split(" ")[0];
+        const initial = String(student.lastName || "").trim().charAt(0).toUpperCase();
+        button.innerHTML = `<span class="teacher-measurements-jump-photo">${student.photo ? `<img src="${rosterSafe(student.photo)}" alt="">` : rosterSafe(rosterStudentInitials(student))}</span><span>${rosterSafe(first)}${initial ? ` ${rosterSafe(initial)}.` : ""}</span>`;
+        button.addEventListener("click", async () => {
+          grid.querySelectorAll("button").forEach(item => item.disabled = true);
+          const saved = await saveCurrentTeacherMeasurements();
+          if (!dialog.isConnected) return;
+          if (!saved) {
+            dialog.querySelector("[role=alert]").textContent = document.getElementById("teacher-measurements-error").textContent || "Please finish saving the current dancer’s measurements first.";
+            grid.querySelectorAll("button").forEach(item => item.disabled = false);return;
+          }
+          const nextIndex = teacherMeasurementStudents().findIndex(item => item.id === student.id);
+          if (nextIndex < 0) { dialog.querySelector("[role=alert]").textContent = "That dancer is no longer in this class. Close and reopen Jump To to refresh the list.";grid.querySelectorAll("button").forEach(item=>item.disabled=false);return; }
+          teacherMeasurementsStudentIndex = nextIndex;
+          renderTeacherMeasurements();
+          close();
+        });
+        grid.append(button);
+      }
+      document.body.append(dialog);
+      dialog.showModal();
+    };
+
     const openTeacherMeasurements = (classId="",studentId="",directorMode=false) => {
       teacherMeasurementsDirectorMode=directorMode&&(document.body.dataset.tourMode==="true"||["director","admin"].includes(window.dtCurrentProfile?.role));
       const schools = (teacherMeasurementsDirectorMode?[...new Set(teacherMeasurementAccessibleClasses().map(item=>item.schoolName))].map(name=>({name})):assignedTeacherSchools()).filter((school) => teacherMeasurementClassesForSchool(school.name).length);
@@ -41416,6 +41488,7 @@
       const requested=teacherMeasurementAccessibleClasses().find(item=>item.id===classId);
       schoolSelect.value = (requested&&schools.find(school=>enrollmentSchoolNameMatches(school.name,requested.schoolName)||enrollmentSchoolNameMatches(school.nickname,requested.schoolName)))?.name || filteredSchool?.name || schools[0].name;
       teacherMeasurementsClassId = requested?.id || teacherMeasurementClassesForSchool(schoolSelect.value)[0]?.id || "";
+      teacherMeasurementQueues.clear();
       teacherMeasurementsStudentIndex = 0;
       if(studentId)teacherMeasurementsStudentIndex=Math.max(0,teacherMeasurementStudents().findIndex(student=>student.id===studentId));
       document.getElementById("teacher-measurements-error").textContent="";
@@ -41833,6 +41906,7 @@
       renderTeacherMeasurements();
     });
     document.getElementById("teacher-measurements-content")?.addEventListener("click", async (event) => {
+      if (event.target.closest("[data-measurements-jump]")) { openTeacherMeasurementJump(); return; }
       const halfButton = event.target.closest("[data-measurements-half]");
       if (halfButton) {
         const input = halfButton.parentElement?.querySelector("[data-measurement-field]");
@@ -59248,6 +59322,12 @@
       const saveButton = modal.querySelector(".photo-frame-save");
 
       const frameSelect = modal.querySelector(".photo-frame-select");
+      let measurementFrameOnly = false;
+      let photoFrameReturnFocus = null;
+      let photoFrameParent = null;
+      let photoFrameParentWasInert = false;
+      let photoFramePreviousOverflow = "";
+
       const studioMonth = new Intl.DateTimeFormat("en-US", { month: "numeric", year: "numeric", timeZone: "America/Chicago" });
       const seasonalFrameMonths = {Halloween:[10],Thanksgiving:[11],"Group Thankful":[11],"Hispanic Heritage":[9,10]};
       const frameIsAvailable = (label,availableMonth,availableYear,month,year) => {
@@ -59261,7 +59341,7 @@
         const month = parts.find(part => part.type === "month").value;
         const year = parts.find(part => part.type === "year").value;
         const options = frames.flatMap(([label, , availableMonth, availableYear], index) =>
-          frameIsAvailable(label,availableMonth,availableYear,month,year) ? [new Option(label, index)] : []
+          (measurementFrameOnly ? label === "Measurements" : frameIsAvailable(label,availableMonth,availableYear,month,year)) ? [new Option(label, index)] : []
         );
         frameSelect.replaceChildren(...options);
         frameSelect.value = String(frames.indexOf(selectedFrame));
@@ -59310,7 +59390,11 @@
         stopCamera();
         resetResult();
         modal.hidden = true;
-        document.body.style.overflow = "";
+        document.body.style.overflow = photoFramePreviousOverflow;
+        if (photoFrameParent) photoFrameParent.inert = photoFrameParentWasInert;
+        photoFrameParent = null;
+        photoFrameReturnFocus?.focus();
+        photoFrameReturnFocus = null;
         status.textContent = "";
         libraryButton.hidden = false;
         startButton.hidden = false;
@@ -59514,12 +59598,28 @@
       };
 
       document.addEventListener("click", (event) => {
-        if (event.target.closest("[data-teacher-photo-frames]")) {
-          updateFrameOptions();
-          updateFrameLayout();
-          modal.hidden = false;
-          document.body.style.overflow = "hidden";
-        }
+        const measurementCamera = event.target.closest("[data-measurements-photo-frame]");
+        const launcher = measurementCamera || event.target.closest("[data-teacher-photo-frames]");
+        if (!launcher) return;
+        // Keep the current dancer and unsaved measurement inputs mounted underneath.
+        measurementFrameOnly = Boolean(measurementCamera);
+        photoFrameReturnFocus = launcher;
+        photoFramePreviousOverflow = document.body.style.overflow;
+        photoFrameParent = measurementCamera?.closest("#teacher-measurements-overlay") || null;
+        photoFrameParentWasInert = photoFrameParent?.inert || false;
+        if (photoFrameParent) photoFrameParent.inert = true;
+        modal.classList.toggle("is-measurements-frame", measurementFrameOnly);
+        modal.querySelector("#photo-frame-title").textContent = measurementFrameOnly ? "Measurements Photo Frame" : "Photo Frames";
+        modal.querySelector(".photo-frame-picker").hidden = measurementFrameOnly;
+        if (measurementFrameOnly) selectedFrame = frames.find(([label]) => label === "Measurements");
+        updateFrameOptions();
+        frameSelect.value = String(frames.indexOf(selectedFrame));
+        overlay.src = selectedFrame[1];
+        overlay.alt = `${selectedFrame[0]} frame preview`;
+        updateFrameLayout();
+        modal.hidden = false;
+        document.body.style.overflow = "hidden";
+        startButton.focus();
       });
       frameSelect.addEventListener("change", (event) => {
         selectedFrame = frames[Number(event.target.value)] || frames[0];
