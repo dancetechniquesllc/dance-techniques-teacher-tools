@@ -1,0 +1,11 @@
+/* dt-parent-login-flow-v1: keep every sign-in control in document flow. */
+.pp-auth-card:has(#pp-auth-login:not([hidden])){display:block;aspect-ratio:auto;padding:min(398px,calc(60.3vw - 12px)) 0 30px;background-position:top center;background-size:100% auto}
+.pp-auth-card:has(#pp-auth-login:not([hidden])) #pp-auth-login{position:static;inset:auto}
+.pp-auth-card:has(#pp-auth-login:not([hidden])) .pp-auth-form,.pp-auth-card:has(#pp-auth-login:not([hidden])) #pp-phone-code-form{position:static;inset:auto;width:73.6%;margin:0 auto;gap:14px}
+.pp-auth-card:has(#pp-auth-login:not([hidden])) .pp-auth-login-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:94%;gap:4px;margin:-7px auto 0}
+.pp-auth-card:has(#pp-auth-login:not([hidden])) .pp-auth-login-actions button:has(img){width:100%!important;max-width:none;min-height:44px!important;padding:0;border:0;text-decoration:none;line-height:0;background:transparent}
+.pp-auth-card:has(#pp-auth-login:not([hidden])) .pp-auth-login-actions button img{display:block;width:100%;height:auto;min-height:44px;object-fit:contain}
+.pp-auth-card:has(#pp-auth-login:not([hidden])) #pp-auth-login>.pp-auth-copy{position:static;inset:auto;max-width:none;width:72%;margin:26px auto 0;font-size:13px;line-height:1.65}
+.pp-auth-card:has(#pp-auth-login:not([hidden]))>.pp-auth-back{position:static;display:block;width:fit-content;transform:none;margin:22px auto 0;font-size:13px}
+.pp-auth-card:has(#pp-auth-login[data-phone-setup="true"]) #pp-auth-login>.pp-auth-copy,.pp-auth-card:has(#pp-auth-login[data-phone-setup="true"])>.pp-auth-back{display:none}
+@media(max-width:520px){.pp-auth-card:has(#pp-auth-login:not([hidden])) .pp-auth-form{gap:12px}.pp-auth-card:has(#pp-auth-login:not([hidden])) #pp-auth-login>.pp-auth-copy{width:76%;font-size:12px;margin-top:24px}}

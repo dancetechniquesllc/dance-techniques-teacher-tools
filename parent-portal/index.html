@@ -320,6 +320,7 @@
   <link rel="stylesheet" href="../assets/search-input.css">
   <link rel="stylesheet" href="../assets/action-icons.css">
   <link rel="stylesheet" href="../assets/focus-styles.css">
+  <link rel="stylesheet" href="login-layout.css?v=20261129-flow-v1">
 </head>
 <body>
   <section class="pp-auth-gate" id="pp-auth-gate" aria-live="polite">
@@ -337,7 +338,7 @@
           <label>Password<span class="pp-input-wrap"><svg class="pp-input-icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"></path></svg><input id="pp-login-password" type="password" autocomplete="current-password" minlength="8" placeholder="Enter Your Password" required><button class="pp-password-toggle" id="pp-password-toggle" type="button" aria-label="Show Password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z"></path><circle cx="12" cy="12" r="2.5"></circle></svg></button></span></label>
           <p class="pp-auth-message" id="pp-login-message"></p>
           <button class="berry-button" id="pp-login-submit" type="submit">Log In</button>
-          <div class="pp-auth-login-actions"><button type="button" data-start-phone-setup="first">First time? Verify my number</button><button type="button" data-start-phone-setup="recovery">Forgot password</button></div>
+          <div class="pp-auth-login-actions"><button type="button" data-start-phone-setup="first" aria-label="First Time Here? Verify My Number"><img src="assets/login-elements/verify-number-button.png" alt="First Time Here? Verify My Number" width="2172" height="724"></button><button type="button" data-start-phone-setup="recovery" aria-label="Forgot Your Password? Reset My Password"><img src="assets/login-elements/reset-password-button.png" alt="Forgot Your Password? Reset My Password" width="2172" height="724"></button></div>
         </form>
         <form class="pp-auth-form" id="pp-phone-code-form" hidden>
           <p class="pp-auth-copy" id="pp-phone-code-copy">Enter the cell number connected to your Dance Techniques family.</p>
@@ -348,7 +349,7 @@
           <button class="berry-button" id="pp-phone-code-submit" type="submit">Text Me a Code</button>
           <button class="pp-auth-text-action" id="pp-phone-code-back" type="button">Back to Log In</button>
         </form>
-        <p class="pp-auth-copy">Only cell numbers already connected to an approved Dance Techniques family can open the Parent Portal.</p>
+        <p class="pp-auth-copy">Only cell numbers already connected to an approved<br>Dance Techniques family can open the Parent Portal.</p>
       </div>
       <div class="pp-auth-view" id="pp-auth-setup" hidden>
         <h2>Create Your Password</h2>
