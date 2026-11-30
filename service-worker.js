@@ -1,4 +1,4 @@
-const CACHE_NAME = "my-dance-techniques-v383-signin-storage-recovery";
+const CACHE_NAME = "my-dance-techniques-v384-parent-profile-updates";
 const CORE_ASSETS = [
   "./staff-messages.css",
   "./resource-library.css",

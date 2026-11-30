@@ -20508,6 +20508,7 @@
         </div>
         <div class="roster-profile-two-row roster-profile-notes-row">
           <label>Medical Information<input id="roster-edit-medical-notes" data-entered-content-cue placeholder="Allergies, medical information, or other important details"><small class="entered-content-cue" hidden>✓ Information entered</small></label>
+          <label>Other Info<textarea id="roster-edit-other-info" placeholder="Custody arrangements, learning differences, or other helpful information"></textarea></label>
           <label>Registration Notes<input id="roster-edit-notes" data-entered-content-cue placeholder="Questions, follow-up, or registration notes"><small class="entered-content-cue" hidden>✓ Information entered</small></label>
         </div>
         </section>
@@ -24674,7 +24675,7 @@
               enrolledDate: enrollment.enrolled_date || "", status: uiStudentStatus(enrollment.status, student.additional_information), trialDate: enrollment.trial_date || "", parentName: student.parent_name || "",
               systemEntryDate: student.created_at || "", createdAt: student.created_at || "", enrolledAt: student.created_at || "",
               parentFirstName: student.parent_first_name || "", parentLastName: student.parent_last_name || "", parentPhone: student.parent_phone || "",
-              parentEmail: student.parent_email || "", tuitionDiscount: student.tuition_discount || "none", medicalNotes: student.medical_notes || "", registrationNotes: student.registration_notes || "",
+              parentEmail: student.parent_email || "", tuitionDiscount: student.tuition_discount || "none", medicalNotes: student.medical_notes || "", otherInfo: student.other_info || "", registrationNotes: student.registration_notes || "",
               requestedDanceStyle: recitalHistoryByStudentId.get(String(student.id)) || "",
               notes: student.registration_notes || note?.note || "", parentPortalConnected: connectedParentPortalStudentIds.has(String(student.id)), additionalInformation: student.additional_information && typeof student.additional_information === "object" ? { ...student.additional_information } : {},
               teacherFeedback: student.additional_information?.teacher_feedback || "", newsletterHistory: emailHistoryByStudent.get(student.id) || [], linkedFamilyEmails: (familyLinksByStudent.get(student.id) || []).map((link) => { const adult = Array.isArray(link.guardians) ? link.guardians[0] : link.guardians; return adult?.email || ""; }).filter(Boolean), photoPath: student.photo_path || "", photoPathConfirmed:true, photoLoadedAt:photoSnapshotStartedAt, photo: "" };
@@ -24847,6 +24848,7 @@
         payment_transaction_id: optional(student.paymentTransactionId),
         additional_information: typeof student.additionalInformation === "undefined" ? undefined : (student.additionalInformation || {}),
         medical_notes: optional(student.medicalNotes),
+        other_info: typeof student.otherInfo === "undefined" ? undefined : (student.otherInfo || null),
         registration_notes: typeof student.registrationNotes === "undefined" && typeof student.notes === "undefined" ? undefined : (student.registrationNotes || student.notes || null),
         matched_teacher_id: rosterClass ? (rosterClass.teacherId || null) : undefined,
         matched_dance_class_id: rosterClass ? (rosterClass.id || null) : undefined,
@@ -24897,6 +24899,7 @@
           paymentTransactionId: item.payment_transaction_id || "",
           additionalInformation: item.additional_information && typeof item.additional_information === "object" ? { ...item.additional_information } : {},
           medicalNotes: item.medical_notes || "",
+          otherInfo: item.other_info || "",
           registrationNotes: item.registration_notes || "",
           notes: item.registration_notes || student.notes || ""
         });
@@ -24977,7 +24980,7 @@
         parent_name: student.parentName || [student.parentFirstName, student.parentLastName].filter(Boolean).join(" ") || null,
         parent_first_name: student.parentFirstName || null, parent_last_name: student.parentLastName || null,
         parent_phone: student.parentPhone || null, parent_email: student.parentEmail || null,
-        medical_notes: student.medicalNotes || null, registration_notes: student.registrationNotes || student.notes || null,
+        medical_notes: student.medicalNotes || null, other_info: typeof student.otherInfo === "undefined" ? undefined : (student.otherInfo || null), registration_notes: student.registrationNotes || student.notes || null,
         additional_information: student.additionalInformation || {}
       };
       let studentId = student.id;
@@ -41749,6 +41752,7 @@
           <span><small>Class</small><strong>${rosterSafe(rosterClass.name)}</strong></span>
           <span><small>Parent Phone</small><strong>${rosterSafe(student.parentPhone || "Not entered")}</strong></span>
           <span style="grid-column:1/-1"><small>Parent Email</small><strong>${rosterSafe(student.parentEmail || "Not entered")}</strong></span>
+          ${student.otherInfo ? `<span style="grid-column:1/-1"><small>Other Info</small><strong>${rosterSafe(student.otherInfo)}</strong></span>` : ""}
           ${student.notes ? `<span style="grid-column:1/-1"><small>Notes</small><strong>${rosterSafe(student.notes)}</strong></span>` : ""}
         </div>
         <form class="teacher-student-profile-edit-form" data-teacher-student-edit-form="${rosterSafe(student.id)}" data-teacher-student-edit-class="${rosterSafe(rosterClass.id)}" hidden>
@@ -41760,6 +41764,7 @@
           <label>Parent Phone<input name="parentPhone" type="tel" value="${rosterSafe(student.parentPhone || "")}"></label>
           <label class="is-wide">Parent Email<input name="parentEmail" type="email" value="${rosterSafe(student.parentEmail || "")}"></label>
           <label class="is-wide">Medical Information<textarea name="medicalNotes">${rosterSafe(student.medicalNotes || "")}</textarea></label>
+          <label class="is-wide">Other Info<textarea name="otherInfo">${rosterSafe(student.otherInfo || "")}</textarea></label>
           <label class="is-wide">Notes<textarea name="notes">${rosterSafe(student.notes || "")}</textarea></label>
           <div class="teacher-student-profile-edit-actions"><button class="secondary" type="button" data-teacher-cancel-student-edit>Cancel</button><button class="primary" type="submit">Save Changes</button></div>
         </form>
@@ -42648,6 +42653,7 @@
       student.parentPhone = String(values.get("parentPhone") || "").trim();
       student.parentEmail = String(values.get("parentEmail") || "").trim();
       student.medicalNotes = String(values.get("medicalNotes") || "").trim();
+      student.otherInfo = String(values.get("otherInfo") || "").trim();
       student.notes = String(values.get("notes") || "").trim();
       student.registrationNotes = student.notes;
       scheduleAppDataSave();
@@ -44293,6 +44299,7 @@
       document.getElementById("roster-edit-future-feedback").value = student.additionalInformation?.teacher_feedback || "";
       document.getElementById("roster-edit-notes").value = student.notes || profileValue("registrationNotes", "registration_notes");
       document.getElementById("roster-edit-medical-notes").value = profileValue("medicalNotes", "medical_notes");
+      document.getElementById("roster-edit-other-info").value = student.otherInfo || "";
       const attendancePanel = document.getElementById("roster-profile-attendance");
       if (attendancePanel) {
         const attendanceHistory = Object.entries(rosterClass.attendance || {}).sort(([left], [right]) => right.localeCompare(left)).flatMap(([date, dayAttendance]) => {
@@ -57700,6 +57707,7 @@
       student.notes = document.getElementById("roster-edit-notes").value.trim();
       student.registrationNotes = student.notes;
       student.medicalNotes = document.getElementById("roster-edit-medical-notes").value.trim();
+      student.otherInfo = document.getElementById("roster-edit-other-info").value.trim();
       if (nextStatus === "inactive") {
         student.status = "inactive";
         await archiveEditingRosterStudent();

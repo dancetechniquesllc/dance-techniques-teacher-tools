@@ -14,12 +14,23 @@
   const setupRequested = new URLSearchParams(window.location.search).get("account-setup") === "1";
   let client = null;
   let openingSession = false;
+  let newsletterOpenGeneration = 0;
   let activeSetupAccessToken = "";
   let pendingPhone = "";
   let phoneSetupPurpose = "first";
   const parentVapidPublicKey = "BFgsYSQnkEQ8aUqbeweRXsPaaccqTz5hFGjzh3ybTOTxybs8ZLfHuQcPhQhMEpq7tCekPQjubaEFWsuasMgK5yI";
   let nativePushListenersReady = false;
   const urlBase64ToBytes = (value) => Uint8Array.from(atob(value.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(value.length / 4) * 4, "=")), (character) => character.charCodeAt(0));
+  const parentHasMedicalNotes = (student) => Boolean(String(student?.medical_notes || "").trim());
+  window.addEventListener("dt-parent-dancer-updated", (event) => {
+    const student = event.detail?.student;
+    if (!student?.id) return;
+    const hasMedical = parentHasMedicalNotes(student);
+    document.querySelectorAll(`[data-photo-student-id="${CSS.escape(student.id)}"], .dancer-choice[data-dancer-id="${CSS.escape(student.id)}"] .dancer-avatar`).forEach((bubble) => {
+      bubble.classList.toggle("has-medical", hasMedical);
+      bubble.setAttribute("aria-description", hasMedical ? "Medical information on file" : "");
+    });
+  });
   const ordinalDate = (day) => { const lastTwo = day % 100; return `${day}${lastTwo >= 11 && lastTwo <= 13 ? "th" : day % 10 === 1 ? "st" : day % 10 === 2 ? "nd" : day % 10 === 3 ? "rd" : "th"}`; };
 
   const updateLaunchChecklistProgress = () => {
@@ -274,7 +285,7 @@
     activePhotoGuardian = guardian;
     activePhotoStudent = null;
     document.getElementById("dancer-photo-title").textContent = "📸 Picture Perfect!";
-    document.getElementById("dancer-photo-guidance").innerHTML = "Fill the frame with <strong>your face</strong>—nice and close!<br><br>Your photo helps your dancer’s teachers quickly recognize who they’re speaking with in the Parent Portal.<br><br><strong>One friendly face. One connected dance family.</strong> ✨";
+    document.getElementById("dancer-photo-guidance").innerHTML = "Zoom in and drag your photo until <strong>your face fills the circle</strong>—nice and close!<br><br>Your photo helps your dancer’s teachers quickly recognize who they’re speaking with in the Parent Portal.<br><br><strong>One friendly face. One connected dance family.</strong> ✨";
     photoInput.click();
   };
   window.dtChooseGuardianPhoto = chooseGuardianPhoto;
@@ -359,6 +370,8 @@
         : await client.rpc("set_parent_dancer_photo", { target_student_id: activePhotoStudent.id, target_photo_path: path });
       if (linkError) throw linkError;
       const { data } = await client.storage.from(bucket).createSignedUrl(path, 3600);
+      record.photo_path = path;
+      if (data?.signedUrl) record.photoUrl = data.signedUrl;
       const selector = isGuardian ? `[data-photo-guardian-id="${CSS.escape(record.id)}"]` : `[data-photo-student-id="${CSS.escape(record.id)}"]`;
       document.querySelectorAll(selector).forEach((bubble) => {
         const image = document.createElement("img");
@@ -556,12 +569,48 @@
       summary.append(status);
       details.append(summary);
       details.addEventListener("click", async () => {
+        const openGeneration = ++newsletterOpenGeneration;
         document.getElementById("newsletter-mobile-title").textContent = newsletter.subject;
         document.getElementById("newsletter-mobile-sent").textContent = `Sent ${formatDate(newsletter.sent_at)}`;
         const popupBody = document.getElementById("newsletter-mobile-body");
         popupBody.replaceChildren();
-        String(newsletter.body || "").split(/\n{2,}/).filter(Boolean).forEach((paragraph) => { const copy=document.createElement("p");copy.textContent=paragraph;popupBody.append(copy); });
+        const appendPlainBody = (body) => String(body || "").split(/\n{2,}/).filter(Boolean).forEach((paragraph) => { const copy=document.createElement("p");copy.textContent=paragraph;popupBody.append(copy); });
         dialog?.showModal();
+        if (newsletter.delivery_id && client) {
+          appendPlainBody("Opening your newsletter…");
+          try {
+            const { data: savedCopy, error } = await settleWithin(client.rpc("parent_portal_newsletter_copy", { target_delivery_id: newsletter.delivery_id }), 10000, "Newsletter copy");
+            if (!dialog.open || openGeneration !== newsletterOpenGeneration) return;
+            if (error) throw error;
+            popupBody.replaceChildren();
+            if (!savedCopy?.html) {
+              appendPlainBody("The original newsletter copy is not yet available in your Parent Portal. Please contact Dance Techniques for help opening this newsletter.");
+              return;
+            }
+            const { newsletterCopyDocument } = await import("./newsletter-content.mjs");
+            if (!dialog.open || openGeneration !== newsletterOpenGeneration) return;
+            if (savedCopy.copy_kind === "restored") {
+              const restored = document.createElement("p");
+              restored.className = "newsletter-restored-note";
+              restored.textContent = "Restored copy · Recreated from the saved Welcome newsletter template. The original emailed copy was not archived.";
+              popupBody.append(restored);
+            }
+            const frame = document.createElement("iframe");
+            frame.className = "parent-newsletter-copy";
+            frame.title = newsletter.subject || "Newsletter";
+            frame.setAttribute("sandbox", "allow-popups allow-popups-to-escape-sandbox");
+            frame.referrerPolicy = "no-referrer";
+            frame.srcdoc = newsletterCopyDocument(savedCopy.html);
+            popupBody.append(frame);
+          } catch {
+            if (!dialog.open || openGeneration !== newsletterOpenGeneration) return;
+            popupBody.replaceChildren();
+            appendPlainBody("Your newsletter could not open. Please try again shortly.");
+            return;
+          }
+        } else {
+          appendPlainBody(newsletter.body);
+        }
         if (newsletter.read_at || !client) return;
         let readAt = null;
         if (newsletter.delivery_id) {
@@ -580,7 +629,7 @@
       });
       panel.append(details);
     });
-    dialog?.querySelector("[data-close-newsletter]")?.addEventListener("click",()=>dialog.close());
+    dialog?.querySelector("[data-close-newsletter]")?.addEventListener("click",()=>{ newsletterOpenGeneration += 1; dialog.close(); });
   };
 
   const appendPostInlineFormatting = (element, text) => {
@@ -728,7 +777,7 @@
       button.dataset.dancerId = student.id;
       button.setAttribute("aria-pressed", String(index === 0));
       const avatar = document.createElement("span");
-      avatar.className = "dancer-avatar";
+      avatar.className = `dancer-avatar${parentHasMedicalNotes(student) ? " has-medical" : ""}`;
       avatar.textContent = initials(student.first_name, student.last_name);
       const label = document.createElement("strong");
       label.textContent = name;
@@ -737,6 +786,8 @@
         switcher.querySelectorAll(".dancer-choice").forEach((choice) => choice.setAttribute("aria-pressed", String(choice === button)));
         document.querySelector(".welcome p").textContent = `Here is ${name}’s Dance Techniques home.`;
         renderClassFeed(classPosts, student.id);
+        renderAuthorizedFamilySummary(authorizedFamilyScheduleRows, student);
+        renderAuthorizedFamilyCalendar(authorizedFamilyScheduleRows, student);
       });
       return button;
     }));
@@ -757,6 +808,8 @@
     feedTitle.textContent = `✦ ${feedFirstName} ✦`;
     document.querySelector(".section-head button")?.remove();
 
+    // Sample markup must never imply unread messages for a real family.
+    document.querySelector('[data-message-tab="threads"] .unread')?.remove();
     ["alerts", "threads", "forms"].forEach((id) => {
       const panel = document.getElementById(id);
       if (panel) panel.innerHTML = `<p class="payment-empty">No ${id === "archive" ? "newsletters" : id} are available for this family yet.</p>`;
@@ -775,7 +828,7 @@
 
     const profileCard = document.querySelector("#profile .profile-card");
     profileCard.innerHTML = `
-      <span class="avatar family-dancer-bubble parent-profile-avatar">${guardian.photoUrl ? `<img src="${guardian.photoUrl}" alt="${guardian.full_name || "Parent profile"}">` : guardianInitials}</span>
+      <button class="avatar family-dancer-bubble parent-profile-avatar" type="button" aria-label="Add or Change Your Profile Photo" title="Add or Change Your Profile Photo">${guardian.photoUrl ? `<img src="${guardian.photoUrl}" alt="${guardian.full_name || "Parent profile"}">` : guardianInitials}</button>
       <div class="parent-profile-name-row"><h2></h2><button class="parent-profile-edit-pencil" type="button" data-family-preview="edit" aria-label="Edit Parent Profile" title="Edit Profile">✎</button></div>
       <p></p>
       <div class="family-actions single-action">
@@ -786,6 +839,10 @@
         <div class="family-dancer-grid"></div>
       </section>
       <div class="profile-list"><button type="button" id="open-withdrawal-request">Request Withdrawal or School Change <span>›</span></button><button type="button" id="pp-delete-account">Delete My Parent Portal Account <span>›</span></button><button type="button" id="pp-sign-out">Sign Out <span>›</span></button></div>`;
+    const guardianPhotoButton = profileCard.querySelector(".parent-profile-avatar");
+    guardianPhotoButton.dataset.photoGuardianId = guardian.id;
+    guardianPhotoButton.addEventListener("click", () => chooseGuardianPhoto(guardian));
+    headerAvatar.dataset.photoGuardianId = guardian.id;
     profileCard.querySelector("h2").textContent = guardian.full_name || [guardian.first_name, guardian.last_name].filter(Boolean).join(" ") || "Parent Portal Family";
     profileCard.querySelector("p").textContent = `Authorized family access for ${students.map(dancerName).join(" and ")}.`;
     const dancerGrid = profileCard.querySelector(".family-dancer-grid");
@@ -796,6 +853,8 @@
       card.innerHTML = `<button class="family-dancer-bubble" type="button" aria-label="Add or Change Dancer Profile Photo"></button><span class="family-dancer-name-row"><strong></strong><button class="parent-profile-edit-pencil" type="button" data-family-preview="dancer" aria-label="Edit ${name}’s information" title="Edit Dancer Information">✎</button></span><small>Tap the photo to add or change it</small>`;
       const bubble = card.querySelector(".family-dancer-bubble");
       bubble.dataset.photoStudentId = student.id;
+      bubble.classList.toggle("has-medical", parentHasMedicalNotes(student));
+      bubble.setAttribute("aria-description", parentHasMedicalNotes(student) ? "Medical information on file" : "");
       if (student.photoUrl) {
         const image = document.createElement("img");
         image.src = student.photoUrl;
@@ -1094,26 +1153,43 @@
   };
   window.renderParentInvoiceTimeline = renderParentInvoiceTimeline;
 
+  let authorizedFamilyScheduleRows = [];
   const loadAuthorizedFamilySchedule = async (students = []) => {
-    const studentIds = students.map((student) => student.id).filter(Boolean);
-    if (!studentIds.length) return [];
-    const { data: enrollments, error } = await client.from("class_enrollments").select("student_id,dance_class_id,status,dance_classes(id,name,start_time,teacher_school_assignment_id)").in("student_id", studentIds).eq("status", "enrolled");
+    const studentIds = new Set(students.map((student) => String(student.id || "")).filter(Boolean));
+    if (!studentIds.size) return [];
+    const { data, error } = await client.rpc("parent_portal_family_schedule");
     if (error) throw error;
-    const rows = (enrollments || []).map((row) => ({ ...row, danceClass: Array.isArray(row.dance_classes) ? row.dance_classes[0] : row.dance_classes })).filter((row) => row.danceClass);
-    const assignmentIds = [...new Set(rows.map((row) => row.danceClass.teacher_school_assignment_id).filter(Boolean))];
-    const { data: assignments } = assignmentIds.length ? await client.from("teacher_school_assignments").select("id,teacher_id,partner_school_id,profiles(id,full_name,color),partner_schools(name,nickname,dance_day,time_of_day)").in("id", assignmentIds) : { data: [] };
-    const teacherIds = [...new Set((assignments || []).map((assignment) => assignment.teacher_id).filter(Boolean))];
-    const { data: teacherStates } = teacherIds.length ? await client.from("teacher_portal_state").select("teacher_id,payload").in("teacher_id", teacherIds) : { data: [] };
-    const assignmentById = new Map((assignments || []).map((assignment) => [String(assignment.id), assignment]));
-    const stateByTeacher = new Map((teacherStates || []).map((state) => [String(state.teacher_id), state.payload || {}]));
-    return rows.map((row) => { const assignment = assignmentById.get(String(row.danceClass.teacher_school_assignment_id)); return { ...row, assignment, school: Array.isArray(assignment?.partner_schools) ? assignment.partner_schools[0] : assignment?.partner_schools, teacher: Array.isArray(assignment?.profiles) ? assignment.profiles[0] : assignment?.profiles, teacherState: stateByTeacher.get(String(assignment?.teacher_id)) || {} }; }).filter((row) => row.school);
+    return (Array.isArray(data) ? data : []).filter((row) => studentIds.has(String(row.student_id)) && row.danceClass && row.school);
+  };
+
+  const renderAuthorizedFamilySummary = (scheduleRows = [], student = {}) => {
+    const today = document.querySelector(".today");
+    if (!today) return;
+    const row = scheduleRows.find((item) => String(item.student_id) === String(student.id));
+    today.classList.toggle("class-summary", Boolean(row));
+    if (!row) {
+      today.innerHTML = '<span class="eyebrow">Family Schedule</span><h2>Class Placement in Progress</h2><p>Your class details will appear here once your dancer is assigned.</p>';
+      return;
+    }
+    today.innerHTML = '<img class="class-summary-art" src="assets/navigation/calendar.png" alt=""><div class="class-summary-copy"><span class="eyebrow"></span><h2></h2><p></p><button class="class-summary-link" type="button" data-page="calendar"><img src="assets/navigation/calendar.png" alt=""><strong>View Full Schedule</strong><span aria-hidden="true">›</span></button></div>';
+    const day = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][row.school.dance_day] || "Dance Day";
+    const period = row.school.time_of_day === "AM" ? "Mornings" : row.school.time_of_day === "PM" ? "Afternoons" : "";
+    const teacher = row.teacher?.full_name || "Your dance teacher";
+    const teacherLabel = /^Ms\./i.test(teacher) || !row.teacher?.full_name ? teacher : `Ms. ${teacher.split(" ")[0]}`;
+    today.querySelector(".eyebrow").textContent = `${student.preferred_name || student.first_name || "Your dancer"}’s class`;
+    today.querySelector("h2").textContent = `${day}${period ? ` · ${period}` : ""}`;
+    today.querySelector("p").textContent = `${row.school.nickname || row.school.name} · ${row.danceClass.name} with ${teacherLabel}`;
   };
 
   const renderAuthorizedFamilyCalendar = (scheduleRows = [], student = {}) => {
-    const first = scheduleRows.find((row) => String(row.student_id) === String(student.id)) || scheduleRows[0];
+    const first = scheduleRows.find((row) => String(row.student_id) === String(student.id));
     const calendar = document.getElementById("monthly-calendar");
-    if (!first?.school || !calendar) return;
-    const danceDay = Number.isInteger(first.school.dance_day) ? first.school.dance_day : 4;
+    if (!calendar) return;
+    if (!first?.school || !Number.isInteger(first.school.dance_day) || first.school.dance_day < 0 || first.school.dance_day > 6) {
+      calendar.textContent = "Your class calendar will appear once scheduling is complete.";
+      return;
+    }
+    const danceDay = first.school.dance_day;
     const iso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
     const scheduledWeekdays = (year, month) => { const firstDate = new Date(year, month, 1, 12); firstDate.setDate(1 + ((danceDay - firstDate.getDay() + 7) % 7)); const dates = []; for (let date = new Date(firstDate); date.getMonth() === month; date.setDate(date.getDate() + 7)) dates.push(new Date(date)); return dates; };
     const datesForMonth = (year, month) => year === 2026 && month === 7 ? (danceDay === 1 ? [new Date(2026, 7, 31, 12)] : []) : scheduledWeekdays(year, month);
@@ -1363,7 +1439,18 @@
       if (results[0].status === "rejected") console.warn("Class feed is temporarily unavailable.");
       if (results[1].status === "rejected") console.warn("Newsletters are temporarily unavailable.");
       renderTruthfulEmptyStates(context, classPosts, newsletters);
-      if (scheduleRows.length) renderAuthorizedFamilyCalendar(scheduleRows, context.students[0]);
+      authorizedFamilyScheduleRows = scheduleRows;
+      const selectedId = document.querySelector('.dancer-choice[aria-pressed="true"]')?.dataset.dancerId;
+      const selectedStudent = context.students.find((student) => String(student.id) === selectedId) || context.students[0];
+      if (results[4].status === "fulfilled") {
+        renderAuthorizedFamilySummary(scheduleRows, selectedStudent);
+        renderAuthorizedFamilyCalendar(scheduleRows, selectedStudent);
+      } else {
+        const title = document.querySelector(".today h2");
+        if (title) title.textContent = "Schedule Temporarily Unavailable";
+        const note = document.querySelector(".today p");
+        if (note) note.textContent = "Please reopen the Parent Portal to try again. Your enrollment has not changed.";
+      }
     });
   };
 
