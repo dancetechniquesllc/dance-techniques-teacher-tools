@@ -1162,6 +1162,90 @@
     return (Array.isArray(data) ? data : []).filter((row) => studentIds.has(String(row.student_id)) && row.danceClass && row.school);
   };
 
+  // Kept aligned with the established TT curriculum dates (verified by regression test).
+  const parentEstablishedCurriculumSchedules = [
+      {
+        school: "Primrose North Rockwall",
+        nickname: "Primrose North",
+        events: [
+          ["W1", "Ballet", "2026-08-31"], ["W2", "Tap", "2026-09-14"], ["W3", "Ballet", "2026-09-21"], ["W4", "Tap", "2026-09-28"],
+          ["W5", "Ballet", "2026-10-05"], ["W6", "Tap", "2026-10-19"], ["W7", "Ballet", "2026-11-02"], ["W8", "Tap", "2026-11-09"],
+          ["W9", "Ballet", "2026-11-16"], ["W10", "Tap", "2026-11-30"], ["W11", "Ballet", "2026-12-07"], ["W12", "Tap", "2026-12-14"],
+          ["W13", "Ballet", "2027-01-11"], ["W14", "Tap", "2027-01-25"], ["W15", "Ballet", "2027-02-01"], ["W16", "Tap", "2027-02-08"],
+          ["W17", "Ballet", "2027-02-22"], ["W18", "Tap", "2027-03-01"], ["W19", "Ballet", "2027-03-08"], ["W20", "Tap", "2027-03-22"]
+        ]
+      },
+      {
+        school: "Primrose School of Rockwall",
+        nickname: "Primrose Rockwall",
+        events: [
+          ["W1", "Ballet", "2026-09-01"], ["W2", "Tap", "2026-09-08"], ["W3", "Ballet", "2026-09-15"], ["W4", "Tap", "2026-09-22"],
+          ["W5", "Ballet", "2026-09-29"], ["W6", "Tap", "2026-10-06"], ["W7", "Ballet", "2026-10-20"], ["W8", "Tap", "2026-10-27"],
+          ["W9", "Ballet", "2026-11-03"], ["W10", "Tap", "2026-11-10"], ["W11", "Ballet", "2026-11-17"], ["W12", "Tap", "2026-12-01"],
+          ["W13", "Ballet", "2026-12-08"], ["W14", "Tap", "2026-12-15"], ["W15", "Ballet", "2027-01-05"], ["W16", "Tap", "2027-01-12"],
+          ["W17", "Ballet", "2027-01-19"], ["W18", "Tap", "2027-01-26"], ["W19", "Ballet", "2027-02-02"], ["W20", "Tap", "2027-02-09"]
+        ]
+      },
+      {
+        school: "Primrose Rowlett",
+        nickname: "Primrose Rowlett",
+        events: [
+          ["W1", "Ballet", "2026-09-03"], ["W2", "Tap", "2026-09-10"], ["W3", "Ballet", "2026-09-17"], ["W4", "Tap", "2026-09-24"],
+          ["W5", "Ballet", "2026-10-01"], ["W6", "Tap", "2026-10-08"], ["W7", "Ballet", "2026-10-15"], ["W8", "Tap", "2026-10-22"],
+          ["W9", "Ballet", "2026-10-29"], ["W10", "Tap", "2026-11-05"], ["W11", "Ballet", "2026-11-12"], ["W12", "Tap", "2026-11-19"],
+          ["W13", "Ballet", "2026-12-03"], ["W14", "Tap", "2026-12-10"], ["W15", "Ballet", "2026-12-17"], ["W16", "Tap", "2027-01-07"],
+          ["W17", "Ballet", "2027-01-14"], ["W18", "Tap", "2027-01-21"], ["W19", "Ballet", "2027-01-28"], ["W20", "Tap", "2027-02-04"]
+        ]
+      },
+      {
+        school: "Highview Learning Center",
+        nickname: "Highview",
+        events: [
+          ["W1", "Ballet", "2026-09-04"], ["W2", "Tap", "2026-09-11"], ["W3", "Ballet", "2026-09-18"], ["W4", "Tap", "2026-09-25"],
+          ["W5", "Ballet", "2026-10-02"], ["W6", "Tap", "2026-10-09"], ["W7", "Ballet", "2026-10-23"], ["W8", "Tap", "2026-10-30"],
+          ["W9", "Ballet", "2026-11-06"], ["W10", "Tap", "2026-11-13"], ["W11", "Ballet", "2026-11-20"], ["W12", "Tap", "2026-12-04"],
+          ["W13", "Ballet", "2026-12-11"], ["W14", "Tap", "2026-12-18"], ["W15", "Ballet", "2027-01-08"], ["W16", "Tap", "2027-01-15"],
+          ["W17", "Ballet", "2027-01-22"], ["W18", "Tap", "2027-01-29"], ["W19", "Ballet", "2027-02-05"], ["W20", "Tap", "2027-02-12"]
+        ]
+      }
+    ];
+
+  const parentUpcomingCurriculum = (row, now = new Date()) => {
+    const danceDay = Number(row?.school?.dance_day);
+    if (!Number.isInteger(danceDay) || danceDay < 1 || danceDay > 5) return null;
+    const key = (value) => String(value || "").trim().toLowerCase();
+    const names = [row.school.name, row.school.nickname].map(key).filter(Boolean);
+    const established = parentEstablishedCurriculumSchedules.find((school) => names.includes(key(school.school)) || names.includes(key(school.nickname)));
+    const localDate = (value) => new Date(`${String(value).slice(0, 10)}T12:00:00`);
+    const iso = (date) => `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,"0")}-${String(date.getDate()).padStart(2,"0")}`;
+    const onSchoolDay = (value) => {
+      const date = localDate(value);
+      date.setDate(date.getDate() - ((date.getDay() + 6) % 7) + danceDay - 1);
+      return iso(date);
+    };
+    // Same default season start and twenty-week progression as TT's generated schedule.
+    const seasonYear = now.getMonth() >= 7 ? now.getFullYear() : now.getFullYear() - 1;
+    const seasonStart = row.school.season_start_date || `${seasonYear}-08-31`;
+    const events = established?.events || Array.from({length:20}, (_,index) => {
+      const date = localDate(onSchoolDay(seasonStart));
+      date.setDate(date.getDate() + index*7);
+      return [`W${index+1}`, index%2 ? "Tap" : "Ballet", iso(date)];
+    });
+    const allChanges = row.teacherState?.teacher?.reschedules || row.teacherState?.reschedules || [];
+    const changes = allChanges.filter((change) => (!change.schoolName || names.includes(key(change.schoolName))) && (!change.classId || String(change.classId) === String(row.danceClass.id)));
+    const today = iso(now);
+    const closures = new Set((row.school.closures || []).map((closure) => closure.date));
+    return events.map(([,curriculum,date]) => {
+      const originalDate = onSchoolDay(date);
+      const matches = changes.filter((change) => String(change.originalDate).slice(0,10) === originalDate);
+      const change = matches.find((item) => item.classId) || matches[0];
+      const status = change?.status || (change?.action === "cancel" ? "cancelled" : change?.action === "date_tbd" ? "date_tbd" : change?.newDate ? "rescheduled" : "");
+      if (status === "cancelled" || status === "date_tbd" || (!change && closures.has(originalDate))) return null;
+      return {date: status === "rescheduled" ? String(change.newDate || "").slice(0,10) : originalDate, curriculum};
+    }).filter((event) => event && event.date >= today && /^(Ballet|Tap)$/.test(event.curriculum))
+      .sort((a,b) => a.date.localeCompare(b.date))[0] || null;
+  };
+
   const renderAuthorizedFamilySummary = (scheduleRows = [], student = {}) => {
     const today = document.querySelector(".today");
     if (!today) return;
@@ -1171,14 +1255,15 @@
       today.innerHTML = '<span class="eyebrow">Family Schedule</span><h2>Class Placement in Progress</h2><p>Your class details will appear here once your dancer is assigned.</p>';
       return;
     }
-    today.innerHTML = '<img class="class-summary-art" src="assets/navigation/calendar.png" alt=""><div class="class-summary-copy"><span class="eyebrow"></span><h2></h2><p></p><button class="class-summary-link" type="button" data-page="calendar"><img src="assets/navigation/calendar.png" alt=""><strong>View Full Schedule</strong><span aria-hidden="true">›</span></button></div>';
+    const upcoming = parentUpcomingCurriculum(row);
+    today.innerHTML = `<img class="class-summary-art" src="assets/curriculum/${(upcoming?.curriculum || "ballet").toLowerCase()}-day.png" alt="${upcoming?.curriculum || "Dance"} shoes"${upcoming ? "" : " hidden"}><div class="class-summary-copy"><span class="eyebrow"></span><h2></h2><p></p><button class="class-summary-link" type="button" data-page="calendar"><img src="assets/navigation/calendar.png" alt=""><strong>View Full Schedule</strong><span aria-hidden="true">›</span></button></div>`;
     const day = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][row.school.dance_day] || "Dance Day";
     const period = row.school.time_of_day === "AM" ? "Mornings" : row.school.time_of_day === "PM" ? "Afternoons" : "";
     const teacher = row.teacher?.full_name || "Your dance teacher";
     const teacherLabel = /^Ms\./i.test(teacher) || !row.teacher?.full_name ? teacher : `Ms. ${teacher.split(" ")[0]}`;
     today.querySelector(".eyebrow").textContent = `${student.preferred_name || student.first_name || "Your dancer"}’s class`;
     today.querySelector("h2").textContent = `${day}${period ? ` · ${period}` : ""}`;
-    today.querySelector("p").textContent = `${row.school.nickname || row.school.name} · ${row.danceClass.name} with ${teacherLabel}`;
+    today.querySelector("p").textContent = `${row.school.nickname || row.school.name} – ${teacherLabel}`;
   };
 
   const renderAuthorizedFamilyCalendar = (scheduleRows = [], student = {}) => {
@@ -1192,7 +1277,7 @@
     const danceDay = first.school.dance_day;
     const iso = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
     const scheduledWeekdays = (year, month) => { const firstDate = new Date(year, month, 1, 12); firstDate.setDate(1 + ((danceDay - firstDate.getDay() + 7) % 7)); const dates = []; for (let date = new Date(firstDate); date.getMonth() === month; date.setDate(date.getDate() + 7)) dates.push(new Date(date)); return dates; };
-    const datesForMonth = (year, month) => year === 2026 && month === 7 ? (danceDay === 1 ? [new Date(2026, 7, 31, 12)] : []) : scheduledWeekdays(year, month);
+    const datesForMonth = (year, month) => scheduledWeekdays(year, month).filter((date) => iso(date) >= (first.school.season_start_date || `${seasonYear}-08-31`));
     const normalize = (value) => String(value || "").trim().toLowerCase();
     const schoolNames = [first.school.name, first.school.nickname].map(normalize).filter(Boolean);
     const changes = (first.teacherState?.teacher?.reschedules || first.teacherState?.reschedules || []).filter((change) => (!change?.schoolName || schoolNames.includes(normalize(change.schoolName))) && (!change.classId || String(change.classId) === String(first.danceClass?.id)));
@@ -1208,12 +1293,20 @@
       });
       return dates.sort((left, right) => left - right);
     };
-    const months = Array.from({ length: 10 }, (_, index) => { const date = new Date(2026, 7 + index, 1, 12); return { year: date.getFullYear(), month: date.getMonth() }; });
+    const clock = Object.fromEntries(new Intl.DateTimeFormat("en-US", {timeZone:"America/Chicago",year:"numeric",month:"2-digit"}).formatToParts(new Date()).map((part) => [part.type,part.value]));
+    const currentMonth = `${clock.year}-${clock.month}`;
+    const seasonYear = first.school.season_start_date ? Number(first.school.season_start_date.slice(0,4)) : Number(clock.year) - (Number(clock.month) < 8 ? 1 : 0);
+    const monthKey = ({year,month}) => `${year}-${String(month+1).padStart(2,"0")}`;
+    const months = Array.from({ length: 10 }, (_, index) => { const date = new Date(seasonYear, 7 + index, 1, 12); return { year: date.getFullYear(), month: date.getMonth() }; });
+    months.sort((a,b) => { const x=monthKey(a),y=monthKey(b); return (x<currentMonth)!==(y<currentMonth) ? (x<currentMonth ? 1 : -1) : x<currentMonth ? y.localeCompare(x) : x.localeCompare(y); });
+    const closures = new Map((first.school.closures || []).map((closure) => [closure.date,closure.reason]));
+    const escapeText = (value) => String(value || "").replace(/[&<>"']/g, (character) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[character]));
+    let pastHeadingShown = false;
     const day = new Intl.DateTimeFormat(undefined, { weekday: "short" });
     const month = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
     const dancer = String(student.preferred_name || student.first_name || "Your dancer").trim();
     document.getElementById("calendar-page-title").textContent = `${dancer}’s Upcoming Dance Days`;
-    calendar.innerHTML = months.filter(({ year, month: monthIndex }) => visibleDatesForMonth(year, monthIndex).length).map(({ year, month: monthIndex }, index) => { const cards = visibleDatesForMonth(year, monthIndex).map((date, week) => { const change = changeByDate.get(iso(date)); const moved = movedByDate.get(iso(date)); const canceled = change?.status === "cancelled" || change?.status === "rescheduled" || change?.status === "date_tbd"; const reason = change?.reason; const curriculum = moved?.curriculum || change?.curriculum || (week % 2 === 0 ? "Ballet" : "Tap"); const unavailable = change?.status === "rescheduled" ? `Class moved to ${new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric"}).format(new Date(`${String(change.newDate).slice(0,10)}T12:00:00`))}` : change?.status === "date_tbd" ? "New class date coming soon" : `No Class${reason ? `: ${reason}` : ""}`; return `<article class="calendar-week-card ${canceled ? "holiday" : moved ? "makeup" : "scheduled"}"><time datetime="${iso(date)}"><span class="calendar-date-line"><span class="calendar-date-sparkle" aria-hidden="true">✦</span><span>${ordinalDate(date.getDate())}</span><span class="calendar-date-sparkle" aria-hidden="true">✦</span></span><small>${day.format(date)}</small></time><span class="calendar-icon-slot">${canceled ? "" : `<img class="calendar-curriculum-icon" src="assets/curriculum/upcoming-${curriculum.toLowerCase()}-day.png" alt="${curriculum} day">`}</span>${canceled ? `<strong>${unavailable}</strong>` : `<strong>${moved ? `${curriculum} Makeup Class` : `${curriculum} Day`}</strong><button type="button" data-open-attendance="${iso(date)}">Can’t Make It?</button>`}</article>`; }).join(""); return `<details class="calendar-month"${index === 0 ? " open" : ""}><summary>${month.format(new Date(year, monthIndex, 1))}</summary><div class="calendar-week-grid">${cards}</div></details>`; }).join("");
+    calendar.innerHTML = months.filter(({ year, month: monthIndex }) => visibleDatesForMonth(year, monthIndex).length).map(({ year, month: monthIndex }, index) => { const cards = visibleDatesForMonth(year, monthIndex).map((date, week) => { const change = changeByDate.get(iso(date)); const moved = movedByDate.get(iso(date)); const canceled = change?.status === "cancelled" || change?.status === "rescheduled" || change?.status === "date_tbd" || (!moved && closures.has(iso(date))); const holiday = !moved && closures.get(iso(date)); const reason = escapeText(change?.reason || holiday); const curriculum = moved?.curriculum || change?.curriculum || parentUpcomingCurriculum(first, date)?.curriculum || "Dance"; const unavailable = change?.status === "rescheduled" ? `Rescheduled: ${new Intl.DateTimeFormat(undefined,{month:"short",day:"numeric"}).format(new Date(`${String(change.newDate).slice(0,10)}T12:00:00`))}` : change?.status === "date_tbd" ? "New class date coming soon" : `No Class${reason ? `: ${reason}` : ""}`; return `<article class="calendar-week-card ${canceled ? "holiday" : moved ? "makeup" : "scheduled"}"><time datetime="${iso(date)}"><span class="calendar-date-line"><span class="calendar-date-sparkle" aria-hidden="true">✦</span><span>${ordinalDate(date.getDate())}</span><span class="calendar-date-sparkle" aria-hidden="true">✦</span></span><small>${day.format(date)}</small></time><span class="calendar-icon-slot">${canceled || !["Ballet","Tap"].includes(curriculum) ? "" : `<img class="calendar-curriculum-icon" src="assets/curriculum/upcoming-${curriculum.toLowerCase()}-day.png" alt="${curriculum} day">`}</span>${canceled ? `<strong>${unavailable}</strong>` : `<strong>${moved ? `Makeup<br><small>from ${new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric"}).format(new Date(`${String(moved.originalDate).slice(0,10)}T12:00:00`))}</small>` : `${curriculum} Day`}</strong><button type="button" data-open-attendance="${iso(date)}">Can’t Make It?</button>`}</article>`; }).join(""); const key = monthKey({year,month:monthIndex}); const past = key < currentMonth; const heading = past && !pastHeadingShown ? '<h3 class="calendar-past-heading">Past Classes</h3>' : ""; if(past) pastHeadingShown = true; return `${heading}<details class="calendar-month${past ? " is-past-month" : ""}"${key === currentMonth ? " open" : ""}><summary>${month.format(new Date(year, monthIndex, 1))}</summary><div class="calendar-week-grid">${cards}</div></details>`; }).join("");
     calendar.querySelectorAll("[data-open-attendance]").forEach((button) => {
       button.dataset.classDate = button.dataset.openAttendance;
       button.dataset.classId = first.danceClass.id;
@@ -1305,7 +1398,7 @@
       if (change?.status === "date_tbd") return { date, type: "rescheduled", title: "New class date needed", badge: "↻" };
       if (change?.status === "rescheduled") {
         const movedDate = dateAtNoon(change.newDate);
-        return { date, type: "rescheduled", title: movedDate ? `Moved to ${new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(movedDate)}` : "Class rescheduled", badge: "↻" };
+        return { date, type: "rescheduled", title: movedDate ? `Rescheduled: ${new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" }).format(movedDate)}` : "Class rescheduled", badge: "↻" };
       }
       return { date, type: "scheduled", title: `${curriculum} Day`, curriculum };
     })]));
@@ -1314,7 +1407,7 @@
       if (!date) return;
       const key = `${date.getFullYear()}-${date.getMonth()}`;
       if (!monthEntries.has(key)) return;
-      monthEntries.get(key).push({ date, type: "makeup", title: `${change.curriculum || curriculumForDate(date, danceDay)} Makeup Class`, badge: "↻", curriculum: change.curriculum || curriculumForDate(date, danceDay) });
+      monthEntries.get(key).push({ date, type: "makeup", title: "Makeup", originalDate: change.originalDate, badge: "↻", curriculum: change.curriculum || curriculumForDate(date, danceDay) });
       monthEntries.get(key).sort((left, right) => left.date - right.date);
     });
     const monthFormatter = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" });
@@ -1327,7 +1420,7 @@
         const icon = entry.curriculum ? `<img class="calendar-curriculum-icon" src="assets/curriculum/upcoming-${entry.curriculum.toLowerCase()}-day.png" alt="${entry.curriculum} day">` : "";
         const attendance = entry.type === "scheduled" ? `<button type="button" data-open-attendance="${isoDate(entry.date)}">Can’t Make It?</button>` : "";
         const badge = entry.badge ? `<span class="calendar-state-badge" aria-hidden="true">${entry.badge}</span>` : "";
-        return `<article class="calendar-week-card ${entry.type}">${badge}<time datetime="${isoDate(entry.date)}"><span class="calendar-date-line"><span class="calendar-date-sparkle" aria-hidden="true">✦</span><span>${ordinalDate(entry.date.getDate())}</span><span class="calendar-date-sparkle" aria-hidden="true">✦</span></span><small>${dayFormatter.format(entry.date)}</small></time><span class="calendar-icon-slot">${icon}</span><strong>${entry.title}</strong>${attendance}</article>`;
+        return `<article class="calendar-week-card ${entry.type}">${badge}<time datetime="${isoDate(entry.date)}"><span class="calendar-date-line"><span class="calendar-date-sparkle" aria-hidden="true">✦</span><span>${ordinalDate(entry.date.getDate())}</span><span class="calendar-date-sparkle" aria-hidden="true">✦</span></span><small>${dayFormatter.format(entry.date)}</small></time><span class="calendar-icon-slot">${icon}</span><strong>${entry.type === "makeup" && entry.originalDate ? `Makeup<br><small>from ${new Intl.DateTimeFormat("en-US",{month:"short",day:"numeric"}).format(new Date(`${String(entry.originalDate).slice(0,10)}T12:00:00`))}</small>` : entry.title}</strong>${attendance}</article>`;
       }).join("");
       return `<details class="calendar-month"${open ? " open" : ""}><summary>${monthFormatter.format(new Date(year, month, 1))}</summary><div class="calendar-week-grid">${cards}</div></details>`;
     }).join("");
