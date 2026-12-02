@@ -47,6 +47,7 @@
   panel.querySelector('.teacher-notification-panel').append(link);
   top.append(panel);
  }
+ const financeShortcut=actions.querySelector('[data-open-work-review]');if(financeShortcut)top.append(financeShortcut);
  const panels=[...top.querySelectorAll('details'),messagesPanel];
  for(const panel of panels){
   panel.addEventListener('toggle',()=>{
