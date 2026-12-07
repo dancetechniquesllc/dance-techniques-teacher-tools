@@ -15784,6 +15784,10 @@
     .welcome-banner { width: calc(100% + 28px); top: -20px; filter: drop-shadow(0 8px 12px rgba(159, 100, 91, .14)); }
     .portal-illustration { width: 100%; height: 225px; margin: 6px auto 0; object-fit: contain; }
     .portal-choice h2 { margin: -14px 0 0; color: #d2777e; font-family: "Bodoni 72 Smallcaps", "Bodoni 72", Didot, Georgia, serif; font-size: clamp(27px, 2.25vw, 38px); font-weight: 400; letter-spacing: .04em; }
+    @media (min-width: 641px) {
+      .portal-choice.is-teacher h2,
+      .portal-choice.is-director h2 { margin-top: 24px; }
+    }
     .portal-divider { width: 76%; height: 20px; margin: 3px auto 7px; position: relative; }
     .portal-divider::before { content: ""; position: absolute; left: 0; right: 0; top: 10px; height: 1px; background: linear-gradient(to right, #efccc7 calc(50% - 15px), transparent calc(50% - 15px) calc(50% + 15px), #efccc7 calc(50% + 15px)); }
     .portal-divider::after { content: ""; position: absolute; top: 2px; left: calc(50% - 8px); width: 16px; height: 16px; background: #eab568; -webkit-mask: var(--signature-heart-mask) center / contain no-repeat; mask: var(--signature-heart-mask) center / contain no-repeat; }
@@ -16728,7 +16732,11 @@
         </article>
         <article class="portal-choice is-director">
           <img class="coming-banner" src="assets/my-dance-techniques/coming-soon-banner-v2.png" alt="Coming soon">
-          <img class="portal-illustration" src="assets/my-dance-techniques/director-dashboard-illustration.png" alt="Connected Dance Techniques partner schools">
+          <svg class="portal-illustration" viewBox="0 0 890 614" role="img" aria-label="Connected Dance Techniques partner schools with the Dance Techniques logo">
+            <image href="assets/my-dance-techniques/director-dashboard-illustration.png" width="890" height="614"/>
+            <circle cx="435" cy="285" r="87" fill="#fffaf6"/>
+            <image href="assets/my-dance-techniques/director-center-logo-exact.png" x="363" y="243" width="144" height="84" preserveAspectRatio="xMidYMid meet"/>
+          </svg>
           <h2>Director Dashboard</h2><div class="portal-divider" aria-hidden="true"></div>
           <p>Oversee your territory, partner schools, teaching team, enrollment, and franchise operations.</p>
           <button class="portal-entry" type="button" disabled aria-disabled="true">Coming Soon</button>

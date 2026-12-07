@@ -1,4 +1,4 @@
-const CACHE_NAME = "my-dance-techniques-v388-santa-hat-frame";
+const CACHE_NAME = "my-dance-techniques-v389-landing-exact-logo";
 const CORE_ASSETS = [
   "./staff-messages.css",
   "./resource-library.css",
@@ -97,6 +97,7 @@ const CORE_ASSETS = [
   "./assets/my-dance-techniques/parent-portal-illustration.png",
   "./assets/my-dance-techniques/teacher-tools-illustration.png",
   "./assets/my-dance-techniques/director-dashboard-illustration.png",
+  "./assets/my-dance-techniques/director-center-logo-exact.png",
   "./assets/my-dance-techniques/coming-soon-banner.png",
   "./assets/my-dance-techniques/coming-soon-banner-v2.png"
 ];
