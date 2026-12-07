@@ -1,4 +1,4 @@
-const CACHE_NAME = "my-dance-techniques-v386-hourly-finance";
+const CACHE_NAME = "my-dance-techniques-v387-christmas-tree-frame";
 const CORE_ASSETS = [
   "./staff-messages.css",
   "./resource-library.css",
@@ -42,6 +42,7 @@ const CORE_ASSETS = [
   "./assets/photo-frames/dance-besties.png",
   "./assets/photo-frames/hispanic-heritage.png",
   "./assets/photo-frames/first-position.png",
+  "./assets/photo-frames/christmas-tree.png",
   "./assets/photo-frames/thanksgiving.png",
   "./assets/photo-frames/last-day-of-dance.webp",
   "./assets/photo-frames/last-day-of-dance-2027.png",
