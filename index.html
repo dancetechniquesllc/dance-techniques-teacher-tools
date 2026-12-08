@@ -16612,6 +16612,7 @@
   <link rel="stylesheet" href="director-corner.css?v=20261110-idle-availability">
   <link rel="stylesheet" href="assets/search-input.css">
   <link rel="stylesheet" href="assets/action-icons.css">
+  <link rel="stylesheet" href="photo-frame-gallery.css?v=20261207-gallery">
   <link rel="stylesheet" href="staff-messages.css">
   <link rel="stylesheet" href="resource-library.css">
   <script type="module" src="resource-library.mjs"></script>
@@ -59273,6 +59274,7 @@
       });
     }
   </script>
+  <script src="photo-frame-library.js?v=20261207-gallery"></script>
   <script>
     (() => {
       const frames = [
@@ -59291,6 +59293,7 @@
         ["Dance Day", "assets/photo-frames/dance-day.png"],
         ["Christmas Tree", "assets/photo-frames/christmas-tree.png"],
         ["Santa Hat", "assets/photo-frames/santa-hat.png"],
+        ["Christmas Group", "assets/photo-frames/christmas-group.png"],
         ["Halloween", "assets/photo-frames/halloween.png"],
         ["Thanksgiving", "assets/photo-frames/thanksgiving.png"],
         ["Group Thankful", "assets/photo-frames/group-thankful.png"],
@@ -59299,6 +59302,7 @@
         ["Hispanic Heritage", "assets/photo-frames/hispanic-heritage.png"],
         ["1st Position", "assets/photo-frames/first-position.png"]
       ];
+      const frameRegistry = DTPhotoFrameLibrary.createRegistry(frames);
       let stream = null;
       let selectedFrame = frames[0];
       let resultUrl = "";
@@ -59319,15 +59323,17 @@
         <section class="photo-frame-dialog" role="dialog" aria-modal="true" aria-labelledby="photo-frame-title">
           <header class="photo-frame-header">
             <h2 id="photo-frame-title">Photo Frames</h2>
-            <button class="photo-frame-close" type="button" aria-label="Close Photo Frames">×</button>
+            <button class="photo-frame-change" type="button" hidden>Change Frame</button><button class="photo-frame-close" type="button" aria-label="Close Photo Frames">×</button>
           </header>
+          <nav class="photo-frame-categories" aria-label="Frame Categories"></nav>
           <div class="photo-frame-body">
+            <div class="photo-frame-gallery" role="list" aria-label="Photo Frame Gallery"></div>
             <div class="photo-frame-stage">
               <video playsinline muted></video>
               <img class="photo-frame-overlay" src="${frames[0][1]}" alt="${frames[0][0]} frame preview">
               <img class="photo-frame-result" alt="Finished framed photo" hidden>
             </div>
-            <div class="photo-frame-picker">
+            <div class="photo-frame-picker" hidden>
               <select class="photo-frame-select" aria-label="Choose a Photo Frame"></select>
             </div>
             <p class="photo-frame-note photo-frame-status" role="status"></p>
@@ -59376,6 +59382,92 @@
       const saveButton = modal.querySelector(".photo-frame-save");
 
       const frameSelect = modal.querySelector(".photo-frame-select");
+      const sheet=modal.querySelector('.photo-frame-dialog'),gallery=modal.querySelector('.photo-frame-gallery'),filters=modal.querySelector('.photo-frame-categories'),changeButton=modal.querySelector('.photo-frame-change');
+      const footer=document.createElement('footer');footer.className='photo-frame-footer';footer.append(status,actions);sheet.append(footer);
+      let category='all',preferences=DTPhotoFrameLibrary.cleanPreferences({}),preferenceScope='',selectionRevision=0,saveQueue=Promise.resolve();
+      const failedFrames=new Set();
+      const previewFrames=()=>document.body.dataset.tourMode==='true';
+      const scopeFor=()=>previewFrames()?'preview:'+String(profileTeacher?.id||'sample'):String(window.dtCurrentProfile?.id||'');
+      const preferenceKey=scope=>'dt-photo-frame-preferences-v1:'+scope;
+      const metadata=()=>frameRegistry.find(frame=>frame.asset===selectedFrame[1]);
+      const availableRegistry=()=>frameRegistry.filter(frame=>(measurementFrameOnly?frame.id==='measurements':DTPhotoFrameLibrary.isAvailable(frame))&&!failedFrames.has(frame.id));
+      const validSelection=()=>availableRegistry().some(frame=>frame.id===metadata()?.id);
+      const setView=view=>{modal.dataset.frameView=view;changeButton.hidden=view==='gallery'||measurementFrameOnly;};
+      const storePreferences=()=>{localStorage.setItem(preferenceKey(preferenceScope),JSON.stringify(preferences));};
+      const persistPreference=(frameId,favorite=null,markUsed=false)=>{
+        const scope=preferenceScope;
+        saveQueue=saveQueue.catch(()=>{}).then(async()=>{
+          if(scope!==scopeFor()||scope!==preferenceScope)return;
+          const previous=DTPhotoFrameLibrary.cleanPreferences(preferences);
+          if(favorite===true&&!preferences.favorites.includes(frameId))preferences.favorites.push(frameId);
+          if(favorite===false)preferences.favorites=preferences.favorites.filter(id=>id!==frameId);
+          if(markUsed){preferences.recent=[frameId,...preferences.recent.filter(id=>id!==frameId)].slice(0,20);preferences.lastUsed=frameId;}
+          renderGallery();
+          try{
+            if(!previewFrames()){
+              if(!window.dtSupabase||!scope)throw Error('Sign in to save your frames.');
+              const {data,error}=await window.dtSupabase.rpc('set_teacher_photo_frame_preference',{frame_id:frameId,favorite,mark_used:markUsed});
+              if(error)throw error;if(scope!==scopeFor()||scope!==preferenceScope)return;
+              preferences=DTPhotoFrameLibrary.cleanPreferences(data);
+            }
+            try{storePreferences();}catch(error){if(previewFrames())throw error;}
+          }catch(error){if(scope!==preferenceScope)return;preferences=previous;status.textContent='Your frame preference could not be saved. Please try again.';}
+          renderGallery();
+        });
+        return saveQueue;
+      };
+      const loadPreferences=async()=>{
+        const scope=scopeFor(),revision=selectionRevision;preferenceScope=scope;preferences=DTPhotoFrameLibrary.cleanPreferences({});
+        try{preferences=DTPhotoFrameLibrary.cleanPreferences(JSON.parse(localStorage.getItem(preferenceKey(scope))||'{}'));}catch(_){}
+        renderGallery();
+        if(!previewFrames()&&window.dtSupabase&&scope){
+          try{
+            const {data,error}=await window.dtSupabase.from('teacher_photo_frame_preferences').select('favorites,recent,last_used').eq('teacher_id',scope).maybeSingle();
+            if(error)throw error;if(scope!==scopeFor()||scope!==preferenceScope)return;
+            preferences=DTPhotoFrameLibrary.cleanPreferences(data?{...data,lastUsed:data.last_used}:{});
+            try{storePreferences();}catch(_){}
+          }catch(error){if(scope===preferenceScope)status.textContent='Saved frames could not sync. You can still choose a frame.';}
+        }
+        if(scope!==scopeFor()||scope!==preferenceScope||modal.hidden)return;
+        if(selectionRevision===revision&&!measurementFrameOnly){const remembered=availableRegistry().find(frame=>frame.id===preferences.lastUsed);if(remembered)selectFrame(remembered.id,false);}
+        renderGallery();
+      };
+      const selectFrame=(id,user=true)=>{
+        const frame=availableRegistry().find(item=>item.id===id);if(!frame)return;
+        if(user)selectionRevision++;
+        frameSelect.value=String(frames.findIndex(item=>item[1]===frame.asset));
+        frameSelect.dispatchEvent(new Event('change'));
+      };
+      const renderGallery=()=>{
+        const focusKey=document.activeElement?.dataset.frameFocus,scrollTop=gallery.scrollTop;
+        const available=availableRegistry();
+        if(!available.some(frame=>frame.id===metadata()?.id)){const fallback=available.find(frame=>frame.id===preferences.lastUsed)||available[0];if(fallback){selectedFrame=frames.find(item=>item[1]===fallback.asset);overlay.src=fallback.asset;overlay.alt=fallback.name+' frame preview';updateFrameLayout();}}
+        startButton.disabled=libraryButton.disabled=!validSelection();
+        filters.replaceChildren();
+        const hasSeasonal=available.some(frame=>frame.categories.includes('seasonal'));
+        if(category==='seasonal'&&!hasSeasonal)category='all';
+        for(const [id,label] of DTPhotoFrameLibrary.categories){
+          if(id==='seasonal'&&!hasSeasonal)continue;
+          const button=document.createElement('button');button.type='button';button.textContent=label;button.dataset.frameCategory=id;button.dataset.frameFocus='category-'+id;button.setAttribute('aria-pressed',String(id===category));
+          button.addEventListener('click',()=>{category=id;renderGallery();gallery.scrollTop=0;});filters.append(button);
+        }
+        const ordered=DTPhotoFrameLibrary.visibleFrames(frameRegistry,preferences,category).filter(frame=>!failedFrames.has(frame.id));
+        gallery.replaceChildren();const grid=document.createElement('div');grid.className='photo-frame-grid';gallery.append(grid);
+        for(const frame of ordered){
+          const card=document.createElement('article');card.className='photo-frame-card';card.setAttribute('role','listitem');card.classList.toggle('is-selected',frame.id===metadata()?.id);card.dataset.frameId=frame.id;
+          const choose=document.createElement('button');choose.type='button';choose.className='photo-frame-choose';choose.dataset.frameFocus='select-'+frame.id;choose.setAttribute('aria-label','Select '+frame.name);choose.setAttribute('aria-pressed',String(frame.id===metadata()?.id));
+          const thumbnail=document.createElement('span');thumbnail.className='photo-frame-thumbnail';thumbnail.style.aspectRatio=String(frame.aspectRatio);
+          const image=document.createElement('img');image.src=frame.thumbnail;image.alt=frame.name;image.loading='lazy';image.decoding='async';image.addEventListener('error',()=>{failedFrames.add(frame.id);status.textContent=frame.name+' is temporarily unavailable. Choose another frame.';renderGallery();});thumbnail.append(image);
+          const check=document.createElement('span');check.className='photo-frame-selected-check';check.textContent='✓';check.setAttribute('aria-hidden','true');thumbnail.append(check);
+          const title=document.createElement('span');title.className='photo-frame-card-title';title.textContent=frame.name;choose.append(thumbnail,title);choose.addEventListener('click',()=>selectFrame(frame.id));
+          const fave=document.createElement('button');fave.type='button';fave.className='photo-frame-fave';fave.dataset.frameFocus='fave-'+frame.id;const favorite=preferences.favorites.includes(frame.id);fave.textContent=favorite?'♥':'♡';fave.setAttribute('aria-pressed',String(favorite));fave.setAttribute('aria-label',(favorite?'Unfavorite ':'Favorite ')+frame.name);fave.addEventListener('click',()=>persistPreference(frame.id,!preferences.favorites.includes(frame.id)));
+          card.append(choose,fave);grid.append(card);
+        }
+        if(!ordered.length){const empty=document.createElement('p');empty.className='photo-frame-empty';empty.textContent=category==='faves'?'Tap a heart to save frames here. Seasonal faves return when their season begins.':'No frames are available in this category right now.';grid.append(empty);}
+        gallery.scrollTop=scrollTop;if(focusKey)modal.querySelector('[data-frame-focus="'+CSS.escape(focusKey)+'"]')?.focus({preventScroll:true});
+      };
+      changeButton.addEventListener('click',()=>{setView('gallery');renderGallery();});
+
       let measurementFrameOnly = false;
       let photoFrameReturnFocus = null;
       let photoFrameParent = null;
@@ -59383,12 +59475,11 @@
       let photoFramePreviousOverflow = "";
 
       const studioMonth = new Intl.DateTimeFormat("en-US", { month: "numeric", year: "numeric", timeZone: "America/Chicago" });
-      const seasonalFrameMonths = {Halloween:[10],Thanksgiving:[11],"Group Thankful":[11],"Hispanic Heritage":[9,10]};
+      const seasonalFrameMonths = DTPhotoFrameLibrary.defaults;
       const frameIsAvailable = (label,availableMonth,availableYear,month,year) => {
-        if(label==="Measurements") return (Number(year)===2026&&Number(month)>=11)||[12,1].includes(Number(month));
-        const seasonalMonths=seasonalFrameMonths[label];
-        if(seasonalMonths)return Number(year)>=2027&&seasonalMonths.includes(Number(month));
-        return !availableMonth||(availableMonth===month&&availableYear===year);
+        const item=frames.find(frame=>frame[0]===label&&(!availableYear||frame[3]===availableYear));
+        if(!item)return false;
+        return DTPhotoFrameLibrary.isAvailable(DTPhotoFrameLibrary.createRegistry([item])[0],new Date(`${year}-${String(month).padStart(2,'0')}-15T18:00:00Z`));
       };
       const updateFrameOptions = () => {
         const parts = studioMonth.formatToParts(new Date());
@@ -59405,8 +59496,8 @@
         }
       };
 
-      const selectedFrameIsLandscape = () => ["/group-photo.png", "/group-thankful.png", "/twinkle-toes-group.png"].some((name) => selectedFrame[1].endsWith(name));
-      const selectedLandscapeRatio = () => selectedFrame[1].endsWith("/twinkle-toes-group.png") ? 4 / 3 : 3 / 2;
+      const selectedFrameIsLandscape = () => ["/group-photo.png", "/group-thankful.png", "/twinkle-toes-group.png", "/christmas-group.png"].some((name) => selectedFrame[1].endsWith(name));
+      const selectedLandscapeRatio = () => selectedFrame[1].endsWith("/christmas-group.png") ? 1672 / 941 : selectedFrame[1].endsWith("/twinkle-toes-group.png") ? 4 / 3 : 3 / 2;
       const selectedPortraitRatio = () => selectedFrame[1].endsWith("/measurements.png") ? 3 / 4 : 2 / 3;
       const updateFrameLayout = () => {
         stage.classList.toggle("is-landscape", selectedFrameIsLandscape());
@@ -59456,6 +59547,9 @@
         captureButton.hidden = true;
       };
       const startCamera = async () => {
+        if(!validSelection())return;
+        setView('capture');
+        if(stream){await video.play();return;}
         libraryPhoto = null;
         libraryPhotos = [];
         batchResultFiles = [];
@@ -59500,7 +59594,7 @@
         image.src = src;
       });
       const composePhoto = async (source, width, height) => {
-        if (!width || !height) return;
+        if (!width || !height || !validSelection()) return;
         resetResult();
         let photoSource = source;
         let photoSourceWidth = width;
@@ -59539,6 +59633,7 @@
         stopCamera();
         resultFile = new File([blob], `dance-techniques-${Date.now()}.jpg`, { type: "image/jpeg" });
         resultUrl = URL.createObjectURL(blob);
+        void persistPreference(metadata().id,null,true);
         result.src = resultUrl;
         result.hidden = false;
         captureButton.hidden = true;
@@ -59579,13 +59674,19 @@
         startButton.hidden = false;
         flipButton.hidden = true;
         captureButton.hidden = true;
+        setView('gallery');renderGallery();
       };
       const fileInput = modal.querySelector(".photo-frame-file");
-      libraryButton.addEventListener("click", () => fileInput.click());
+      libraryButton.addEventListener("click", () => {
+        if(!validSelection())return;
+        if(libraryPhotos.length){setView('capture');void composeLibraryBatch();return;}
+        fileInput.click();
+      });
       fileInput.addEventListener("change", async () => {
         const files = [...fileInput.files];
         if (!files.length) return;
         fileInput.value = "";
+        setView('capture');
         status.textContent = `Preparing ${files.length} photo${files.length === 1 ? "" : "s"}…`;
         try {
           const photos = [];
@@ -59666,12 +59767,16 @@
         modal.querySelector("#photo-frame-title").textContent = measurementFrameOnly ? "Measurements Photo Frame" : "Photo Frames";
         modal.querySelector(".photo-frame-picker").hidden = measurementFrameOnly;
         if (measurementFrameOnly) selectedFrame = frames.find(([label]) => label === "Measurements");
+        category='all';selectionRevision++;
         updateFrameOptions();
+        setView(measurementFrameOnly?'capture':'gallery');
+        renderGallery();
         frameSelect.value = String(frames.indexOf(selectedFrame));
         overlay.src = selectedFrame[1];
         overlay.alt = `${selectedFrame[0]} frame preview`;
         updateFrameLayout();
         modal.hidden = false;
+        void loadPreferences();
         document.body.style.overflow = "hidden";
         startButton.focus();
       });
@@ -59683,8 +59788,11 @@
         resetResult();
         status.textContent = "";
         if (!stream) startButton.hidden = false;
+        renderGallery();
         if (libraryPhotos.length) composeLibraryBatch().catch(() => { status.textContent = "Could not prepare this frame. Please try again."; });
       });
+      let frameDay=DTPhotoFrameLibrary.localDay();
+      setInterval(()=>{if(modal.hidden)return;const day=DTPhotoFrameLibrary.localDay();if(preferenceScope&&preferenceScope!==scopeFor()){closeModal();return;}if(day!==frameDay){frameDay=day;updateFrameOptions();renderGallery();if(!validSelection())stopCamera();}},30000);
       modal.querySelector(".photo-frame-close").addEventListener("click", closeModal);
       modal.addEventListener("click", (event) => { if (event.target === modal) closeModal(); });
       document.addEventListener("keydown", (event) => { if (event.key === "Escape" && !modal.hidden) closeModal(); });

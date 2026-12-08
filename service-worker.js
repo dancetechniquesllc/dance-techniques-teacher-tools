@@ -1,5 +1,8 @@
-const CACHE_NAME = "my-dance-techniques-v389-landing-exact-logo";
+const CACHE_NAME = "my-dance-techniques-v390-photo-frame-gallery";
 const CORE_ASSETS = [
+  "./photo-frame-library.js",
+  "./photo-frame-gallery.css",
+  "./assets/photo-frames/christmas-group.png",
   "./staff-messages.css",
   "./resource-library.css",
   "./resource-library.mjs",
