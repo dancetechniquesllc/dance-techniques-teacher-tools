@@ -1,8 +1,9 @@
-const CACHE = "dt-parent-portal-secure-family-v48";
+const CACHE = "dt-parent-portal-boutique-card-v50";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./parent-auth.js",
+  "./boutique-checkout.js",
   "./manifest.webmanifest",
   "./assets/brand/dance-techniques-logo.png",
   "./assets/messages.png",
@@ -18,15 +19,24 @@ self.addEventListener("install", (event) => {
 });
 
 self.addEventListener("activate", (event) => {
-  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))).then(() => self.clients.claim()));
+  event.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((key) => key.startsWith("dt-parent-portal-") && key !== CACHE).map((key) => caches.delete(key)))).then(() => self.clients.claim()));
 });
 
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  const scope = new URL(self.registration.scope);
+  if (url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
+  const isShellNavigation = url.pathname === scope.pathname || url.pathname === scope.pathname + "index.html";
+  const publicShellPaths = new Set(APP_SHELL.map(path => new URL(path, scope).pathname));
+  if (event.request.mode === "navigate" && !isShellNavigation) return;
+  if (event.request.mode !== "navigate" && !publicShellPaths.has(url.pathname)) return;
   if (event.request.mode === "navigate") {
     event.respondWith(fetch(event.request, { cache: "no-store" }).then((response) => {
-      const copy = response.clone();
-      caches.open(CACHE).then((cache) => cache.put("./index.html", copy));
+      if (response.ok && response.headers.get("content-type")?.includes("text/html")) {
+        const copy = response.clone();
+        caches.open(CACHE).then((cache) => cache.put("./index.html", copy));
+      }
       return response;
     }).catch(() => caches.match("./index.html")));
     return;
@@ -35,7 +45,7 @@ self.addEventListener("fetch", (event) => {
   // graceful fallback when the Parent Portal is opened without a connection.
   event.respondWith(fetch(event.request).then((response) => {
     const copy = response.clone();
-    caches.open(CACHE).then((cache) => cache.put(event.request, copy));
+    if (response.ok) caches.open(CACHE).then((cache) => cache.put(event.request, copy));
     return response;
   }).catch(() => caches.match(event.request)));
 });

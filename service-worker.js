@@ -1,5 +1,6 @@
-const CACHE_NAME = "my-dance-techniques-v390-photo-frame-gallery";
+const CACHE_NAME = "my-dance-techniques-v391-parent-boutique-review";
 const CORE_ASSETS = [
+  "./boutique-payment-reviews.js",
   "./photo-frame-library.js",
   "./photo-frame-gallery.css",
   "./assets/photo-frames/christmas-group.png",

@@ -878,7 +878,7 @@
       const title = document.getElementById("family-dialog-title");
       const content = document.getElementById("family-dialog-content");
       title.textContent = "Delete Parent Portal Account";
-      content.innerHTML = `<form class="family-preview-form" id="parent-account-deletion-form"><p class="family-preview-note wide">This permanently removes your Parent Portal login and immediately signs you out. Dance Techniques will complete removal of your account data within 7 days. Financial, enrollment, or safety records will be retained only when legally or operationally required.</p><label class="wide">Type DELETE to confirm<input id="parent-account-deletion-confirmation" autocomplete="off" required></label><p class="family-preview-note wide" id="parent-account-deletion-status" role="status" aria-live="polite"></p><button class="berry-button family-preview-submit wide" type="submit">Permanently Delete My Account</button></form>`;
+      content.innerHTML = `<form class="family-preview-form" id="parent-account-deletion-form"><p class="family-preview-note wide">This permanently removes your Parent Portal login and immediately signs you out. Dance Techniques will review remaining account information within 7 days. Financial, enrollment, or safety records will be retained only when legally or operationally required.</p><label class="wide">Confirm your password<input id="parent-account-deletion-password" type="password" autocomplete="current-password" required></label><label class="wide">Type DELETE to confirm<input id="parent-account-deletion-confirmation" autocomplete="off" required></label><p class="family-preview-note wide" id="parent-account-deletion-status" role="status" aria-live="polite"></p><button class="berry-button family-preview-submit wide" type="submit">Permanently Delete My Account</button></form>`;
       dialog.showModal();
       document.getElementById("parent-account-deletion-form").addEventListener("submit", async (event) => {
         event.preventDefault();
@@ -889,18 +889,23 @@
           status.textContent = "Type DELETE exactly to confirm permanent account deletion.";
           return;
         }
-        submit.disabled = true;
-        submit.textContent = "Deleting…";
-        const { error } = await client.functions.invoke("delete-parent-account", { body: { confirmation: "DELETE" } });
-        if (error) {
-          status.textContent = error.message || "Your account could not be deleted. Please try again.";
-          submit.disabled = false;
-          submit.textContent = "Permanently Delete My Account";
-          return;
-        }
-        await client.auth.signOut({ scope: "local" });
-        dialog.close();
-        await stopSession("Your Parent Portal account has been deleted. Contact Dance Techniques if you need help with retained enrollment or payment records.");
+        submit.disabled=true;submit.textContent="Deleting…";
+        try{
+          const {data:{user},error:userError}=await client.auth.getUser();
+          if(userError||!user?.phone)throw Error("Please sign in again before deleting your account.");
+          const {error:reauthError}=await client.auth.signInWithPassword({phone:user.phone,password:document.getElementById("parent-account-deletion-password").value});
+          document.getElementById("parent-account-deletion-password").value="";
+          if(reauthError)throw Error("Your password was not confirmed. Your account has not been deleted.");
+          const {error:deletionError}=await client.functions.invoke("delete-parent-account",{body:{confirmation:"DELETE"}});
+          if(deletionError){
+            let details={};try{details=await deletionError.context.clone().json();}catch{}
+            if(details.accessRevoked){await client.auth.signOut({scope:"local"});dialog.close();await stopSession("Portal access is removed. Dance Techniques will review the remaining account-removal steps.");return;}
+            throw Error(details.error||"Your account could not be deleted. Please contact Dance Techniques.");
+          }
+          await client.auth.signOut({scope:"local"});dialog.close();
+          await stopSession("Your Parent Portal login has been removed. Dance Techniques will review remaining information under the privacy policy.");
+        }catch(error){status.textContent=error.message||"Account deletion could not be completed.";}
+        finally{submit.disabled=false;submit.textContent="Permanently Delete My Account";}
       });
     });
   };
