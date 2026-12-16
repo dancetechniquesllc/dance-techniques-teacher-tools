@@ -541,7 +541,7 @@
 
     .admin-manage-grid [data-admin-open-section="student-library"] { order: 1; }
     .admin-manage-grid [data-admin-open-section="classes-rosters"] { order: 2; }
-    .admin-manage-grid [data-admin-open-section="teacher-profiles"] { order: 3; }
+    .admin-manage-grid :is([data-admin-open-section="teacher-profiles"], [data-admin-open-section="parent-portal-management"]) { order: 3; }
     .admin-manage-grid [data-admin-open-section="school-library"] { order: 4; }
     .admin-manage-grid [data-admin-open-section="reschedule-tracker"] { order: 5; }
     .admin-manage-grid [data-admin-open-section="curriculum-progress"] { order: 6; }
@@ -7949,6 +7949,7 @@
     body[data-admin-page="home"][data-admin-section="finance-folio"] #admin-home-finance-folio,
     body[data-admin-page="home"][data-admin-section="school-library"] #admin-home-school-library,
     body[data-admin-page="home"][data-admin-section="classes-rosters"] #admin-home-classes-rosters,
+    body[data-admin-page="home"][data-admin-section="parent-portal-management"] #admin-home-parent-portal-management,
     body[data-admin-page="home"][data-admin-section="student-library"] #admin-home-student-library,
     body[data-admin-page="home"][data-admin-section="teacher-profiles"] #admin-home-teacher-profiles,
     body[data-admin-page="home"][data-admin-section="curriculum"] #admin-home-curriculum-builder,
@@ -16607,7 +16608,7 @@
       .announcement-activity-times:empty { display: none; }
     }
 </style>
-  <link rel="stylesheet" href="tulle.css?v=20260729-questions">
+  <link rel="stylesheet" href="tulle.css?v=20261215-measurements">
   <link rel="stylesheet" href="roster-care.css?v=20260908">
   <link rel="stylesheet" href="director-corner.css?v=20261110-idle-availability">
   <link rel="stylesheet" href="assets/search-input.css">
@@ -18553,6 +18554,14 @@
             </div>
           </section>
 
+          <section class="admin-profile-card admin-section-page" id="admin-home-parent-portal-management">
+            <div class="admin-card-header">
+              <div><h3>Parent Portal</h3><p>Manage family communications, moments, galleries, and incidents.</p></div>
+              <button class="secondary" type="button" data-admin-tools-home>Director Dashboard</button>
+            </div>
+            <div id="director-portal-management"></div>
+          </section>
+
           <section class="admin-profile-card admin-section-page" id="admin-home-school-library">
             <div class="admin-card-header">
               <div>
@@ -19052,8 +19061,8 @@
             </div>
             <section class="admin-message-audience-panel" id="admin-messages-parents-panel" role="tabpanel" aria-labelledby="admin-messages-parents-tab">
               <div class="admin-parent-message-preview">
-                <h3>Parent Messages</h3>
-                <p class="subtle">Shared family conversations from Parent Portal and Teacher Tools.</p>
+                <h3 data-legacy-family-heading>Parent Messages</h3>
+                <p class="subtle" data-legacy-family-heading>Shared family conversations from Parent Portal and Teacher Tools.</p>
                 <div class="rc5-preinvite-toolbar" hidden>
                   <span><strong>RC5 Pre-Invite Setup</strong><small>Review every Primrose Rowlett 4/5s family and finish billing before sending Parent Portal invitations.</small></span>
                   <div class="rc5-preinvite-actions"><button class="secondary" type="button" data-open-rc5-messages>Show RC5 Families</button><button class="secondary" type="button" data-open-rc5-billing>Review RC5 Billing</button><button class="primary" type="button" data-assign-rc5-draft-plans>Assign Draft Plans</button></div>
@@ -19067,6 +19076,8 @@
                   <label class="admin-parent-search-filter"><span>Search</span><input id="admin-parent-message-search" type="search" placeholder="Parent or Student Name" aria-label="Search Parent Messages by Parent or Student Name"></label>
                 </div>
                 <div class="parent-conversation-tabs" id="admin-parent-status-filter" role="group" aria-label="Parent Conversation Categories">
+                  <button type="button" data-parent-conversation-category="all" hidden><span>All</span><span>Messages</span><span class="category-count" data-parent-category-count></span></button>
+
                   <button type="button" data-parent-conversation-category="attention" aria-pressed="true"><span>Needs</span><span>Attention</span><span class="category-count" data-parent-category-count></span></button>
                   <button type="button" data-parent-conversation-category="history" aria-pressed="false"><span>Conversation</span><span>History</span><span class="category-count" data-parent-category-count></span></button>
                   <button type="button" data-parent-conversation-category="none" aria-pressed="false"><span>No</span><span>History</span><span class="category-count" data-parent-category-count></span></button>
@@ -24718,6 +24729,8 @@
               parentEmail: student.parent_email || "", tuitionDiscount: student.tuition_discount || "none", medicalNotes: student.medical_notes || "", otherInfo: student.other_info || "", registrationNotes: student.registration_notes || "",
               requestedDanceStyle: recitalHistoryByStudentId.get(String(student.id)) || "",
               notes: student.registration_notes || note?.note || "", parentPortalConnected: connectedParentPortalStudentIds.has(String(student.id)), additionalInformation: student.additional_information && typeof student.additional_information === "object" ? { ...student.additional_information } : {},
+              linkedFamilyNames: (familyLinksByStudent.get(student.id) || []).map(link=>((Array.isArray(link.guardians) ? link.guardians[0] : link.guardians)?.full_name || "")).filter(Boolean),
+              linkedFamilyCount: (familyLinksByStudent.get(student.id) || []).length,
               teacherFeedback: student.additional_information?.teacher_feedback || "", newsletterHistory: emailHistoryByStudent.get(student.id) || [], linkedFamilyEmails: (familyLinksByStudent.get(student.id) || []).map((link) => { const adult = Array.isArray(link.guardians) ? link.guardians[0] : link.guardians; return adult?.email || ""; }).filter(Boolean), photoPath: student.photo_path || "", photoPathConfirmed:true, photoLoadedAt:photoSnapshotStartedAt, photo: "" };
           })
         };
@@ -34818,6 +34831,7 @@
     let teacherParentConversationCategory = "attention";
     var selectedTeacherParentPreviewId = window.selectedTeacherParentPreviewId || "";
     let adminParentConversationCategory = "attention";
+    let studioFamilyCategory = "all";
     var adminParentMessageFilters = window.adminParentMessageFilters || { school: "all", className: "all", day: "all", teacher: "all", search: "" };
     var directorParentTasks = (() => { try { return JSON.parse(localStorage.getItem("dt-director-parent-tasks") || "[]"); } catch { return []; } })();
     var directorTaskView = "admin";
@@ -34879,7 +34893,7 @@
             if (!grouped.has(row.student_id)) grouped.set(row.student_id, {studentName, rows:[]});
             const acknowledgment = row.parent_family_message_acknowledgments;
             grouped.get(row.student_id).rows.push({
-              id:row.id, channel:row.channel, author:row.guardian_id ? "parent" : row.channel === "admin" ? "admin" : "teacher",
+              id:row.id, channel:row.channel, staffId:row.staff_profile_id, author:row.guardian_id ? "parent" : row.channel === "admin" ? "admin" : "teacher",
               label:row.guardian_id ? (guardian?.full_name || [guardian?.first_name,guardian?.last_name].filter(Boolean).join(" ") || "Parent")
                 : (staff?.full_name || (row.channel === "admin" ? "Dance Techniques Admin" : "Teacher")),
               time:new Date(row.created_at).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"}), text:row.body, createdAt:row.created_at,
@@ -34926,6 +34940,7 @@
         });
         if (!initialLoad && !changed && conversations.length === teacherParentPreviewConversations.length) return;
         teacherParentPreviewConversations.splice(0, teacherParentPreviewConversations.length, ...conversations);
+        window.dispatchEvent(new Event("dt-family-conversations-updated"));
         renderAdminParentMessagePreview();
         renderTeacherParentPreview();
         const dialog = document.getElementById("admin-parent-thread-dialog");
@@ -35366,6 +35381,10 @@
     const renderAdminParentMessagePreview = () => {
       const list = document.getElementById("admin-parent-message-preview-list");
       if (!list) return;
+      const unified = document.body.dataset.adminSection === "messages" && selectedCommunicationStudioView === "parents"
+        && document.body.dataset.tourMode !== "true" && ["director","admin"].includes(window.dtCurrentProfile?.role)
+        && Boolean(window.dtDirectorFamilyStudio);
+      list.closest(".admin-parent-message-preview").toggleAttribute("data-unified-family-messages",unified);
       const loadingCopy = familyConversationLoadingCopy();
       const categoryControls = document.getElementById("admin-parent-status-filter");
       if (loadingCopy) {
@@ -35381,7 +35400,18 @@
       const daySelect = document.getElementById("admin-parent-day-filter");
       const teacherSelect = document.getElementById("admin-parent-teacher-filter");
       const searchInput = document.getElementById("admin-parent-message-search");
-      const schoolScoped = teacherParentPreviewConversations.filter((conversation) => adminParentMessageFilters.school === "all" || conversation.school === adminParentMessageFilters.school);
+      const activeRosterOptions = (unified && sharedRosterReady ? rosterClasses : [])
+        .filter((rosterClass) => rosterClass.sourceActive !== false)
+        .map((rosterClass) => ({
+          school: rosterClass.schoolName,
+          className: rosterClass.name,
+          day: rosterClass.day,
+          teacher: rosterTeacherName(rosterClass.teacherId)
+        }));
+      const uniqueOptions = (values) => [...new Set(values.filter(Boolean))]
+        .sort((left, right) => left.localeCompare(right, undefined, { sensitivity: "base" }));
+      const filterOptions = (conversations, roster, field) =>
+        uniqueOptions([...adminParentFilterOptions(conversations, field), ...roster.map((item) => item[field])]);
       const setOptions = (select, values, selected, label) => {
         if (!select) return "all";
         const safeSelected = values.includes(selected) ? selected : "all";
@@ -35389,10 +35419,29 @@
         select.value = safeSelected;
         return safeSelected;
       };
-      adminParentMessageFilters.school = setOptions(schoolSelect, adminParentFilterOptions(teacherParentPreviewConversations, "school"), adminParentMessageFilters.school, "All Schools");
-      adminParentMessageFilters.className = setOptions(classSelect, adminParentFilterOptions(schoolScoped, "className"), adminParentMessageFilters.className, "All Classes");
-      adminParentMessageFilters.day = setOptions(daySelect, adminParentFilterOptions(schoolScoped, "day"), adminParentMessageFilters.day, "All Dance Days");
-      adminParentMessageFilters.teacher = setOptions(teacherSelect, adminParentFilterOptions(schoolScoped, "teacher"), adminParentMessageFilters.teacher, "All Teachers");
+      adminParentMessageFilters.school = setOptions(schoolSelect, filterOptions(teacherParentPreviewConversations, activeRosterOptions, "school"), adminParentMessageFilters.school, "All Schools");
+      const inSelectedSchool = (item) => adminParentMessageFilters.school === "all" || item.school === adminParentMessageFilters.school;
+      const schoolScoped = teacherParentPreviewConversations.filter(inSelectedSchool);
+      const rosterScoped = activeRosterOptions.filter(inSelectedSchool);
+      adminParentMessageFilters.className = setOptions(classSelect, filterOptions(schoolScoped, rosterScoped, "className"), adminParentMessageFilters.className, "All Classes");
+      adminParentMessageFilters.day = setOptions(daySelect, filterOptions(schoolScoped, rosterScoped, "day"), adminParentMessageFilters.day, "All Dance Days");
+      adminParentMessageFilters.teacher = setOptions(teacherSelect, filterOptions(schoolScoped, rosterScoped, "teacher"), adminParentMessageFilters.teacher, "All Teachers");
+      if (unified) {
+        const {teacher,school,className,day}=adminParentMessageFilters;
+        void window.dtDirectorFamilyStudio(list,{teacher,school,className,day,category:studioFamilyCategory,onCounts:counts=>{
+          categoryControls.querySelectorAll("[data-parent-conversation-category]").forEach(button=>{
+            const category=button.dataset.parentConversationCategory;
+            const count=counts[category];
+            button.setAttribute("aria-pressed",String(category===studioFamilyCategory));
+            const badge=button.querySelector("[data-parent-category-count]");
+            badge.textContent=count ?? "";
+            badge.classList.toggle("needs-attention-count",category==="attention" && count>0);
+          });
+          const count=counts[studioFamilyCategory] || 0;
+          setText("admin-parent-message-count",`${count} famil${count===1?"y":"ies"}`);
+        }});
+        return;
+      }
       if (searchInput && searchInput.value !== adminParentMessageFilters.search) searchInput.value = adminParentMessageFilters.search;
       const search = adminParentMessageFilters.search.trim().toLowerCase();
       const filtered = teacherParentPreviewConversations.filter((conversation) => {
@@ -36381,7 +36430,8 @@
     document.getElementById("admin-messages-parents-panel")?.addEventListener("click", async (event) => {
       const category = event.target.closest("[data-parent-conversation-category]");
       if (category) {
-        adminParentConversationCategory = category.dataset.parentConversationCategory;
+        if (category.closest("[data-unified-family-messages]")) studioFamilyCategory = category.dataset.parentConversationCategory;
+        else adminParentConversationCategory = category.dataset.parentConversationCategory;
         renderAdminParentMessagePreview();
         return;
       }
@@ -40890,12 +40940,13 @@
       }).join("") : `<div class="teacher-roster-empty">${records.length ? "No dancers match these filters." : "No enrolled dancers are assigned to your classes yet."}</div>`;
     }
 
-    const teacherStudentMeasurementsComplete = (student) => {
+    const teacherStudentMissingMeasurements = (student) => {
       const measurements={...student.measurements,...student.additionalInformation?.costume_measurements};
       const fields=["chest","waist","hips","girth"];
       if(["male","boy","m"].includes(String(student.gender||"").trim().toLowerCase()))fields.push("length");
-      return fields.every(key=>Number.isFinite(Number(measurements[key]))&&Number(measurements[key])>0);
+      return fields.filter(key => !Number.isFinite(Number(measurements[key])) || Number(measurements[key]) <= 0);
     };
+    const teacherStudentMeasurementsComplete = (student) => teacherStudentMissingMeasurements(student).length === 0;
     const teacherClassNeedsMeasurements = (students) => students.some(student=>!teacherStudentMeasurementsComplete(student));
     function renderTeacherRosters() {
       const list = document.getElementById("teacher-roster-list");
@@ -51075,6 +51126,9 @@
         }).catch(() => showToast("Costume assignments could not open. Please try again."));
       }
       if (section === "big-stage" && typeof window.renderBigStage === "function") window.renderBigStage();
+      if (section === "parent-portal-management") {
+        void window.dtDirectorPortalManagement?.open();
+      }
       if (section === "school-library") renderIsdCalendars();
       if (section === "classes-rosters") {
         renderClassesAndRosters();
@@ -59811,14 +59865,95 @@
 <link rel="stylesheet" href="big-stage-order.css?v=20261005-compact-separation">
 <link rel="stylesheet" href="big-stage-wizard.css?v=20261012-recital-reset">
 <link rel="stylesheet" href="big-stage-matching.css?v=20261008-live-classes">
-  <script src="big-stage.js?v=20261127-separate-classes"></script>
+  <script src="big-stage.js?v=20261215-measurements"></script>
 <script src="big-stage-order.js?v=20261004-class-rows"></script>
 <script src="big-stage-wizard.js?v=20261020-preserve-plans"></script>
   <script src="boutique-payment-reviews.js?v=20261208"></script>
   <script src="director-task-sync.js?v=20260908"></script>
   <script src="director-corner.js?v=20261202-finance-shortcut"></script>
-  <script src="tulle.js?v=20260729-questions"></script>
+  <script src="tulle.js?v=20261215-measurements"></script>
   <script src="director-duet.js?v=20260918"></script>
   <dialog id="issued-statement-view" aria-label="Pay Statement"></dialog>
+  <link rel="stylesheet" href="director-portal-management.css?v=1">
+  <link rel="stylesheet" href="incident-interview.css">
+  <script src="incident-copy.js?v=20261213-pronouns"></script>
+  <script src="boo-boo-interview.js?v=20261213-pronouns"></script>
+  <script src="help-from-home-interview.js?v=20261213-pronouns"></script>
+  <script src="incident-description.js?v=1"></script>
+  <script src="incident-interview.js?v=20261213-pronouns"></script>
+  <script src="director-portal-management.js?v=1"></script>
+  <script src="director-class-communications.js?v=1"></script>
+  <link rel="stylesheet" href="director-family-messenger.css?v=1">
+  <script src="director-family-messenger.js?v=1"></script>
+  <script>
+    const directorFamilyOptions = {
+      roster: async ({studio=false}={}) => {
+        if (!sharedRosterReady && !await loadSharedClassesAndRosters()) throw Error("The shared roster could not load.");
+        return rosterClasses.filter(item => item.sourceActive !== false).map(item => {
+          const teacher = teachers.find(value => value.id === item.teacherId);
+          return {
+            ...item, teacherName: teacher ? teacherDisplayName(teacher) : "Unassigned",
+            teacherPhoto: teacher?.photo || "",
+            scheduleChanges: rescheduleChangesForClass(teacher?.reschedules, item),
+            dancers: (studio ? (item.students || []).filter(student=>["enrolled","paused"].includes(student.status)) : rosterEnrolled(item)).map(student => ({
+              id: String(student.id), name: rosterStudentFullName(student), photo: studentPhotoMarkup(student),
+              fullName: [student.firstName, student.lastName].filter(Boolean).join(" "),
+              guardianNames: student.linkedFamilyNames || [], hasLinkedFamily: Boolean(student.linkedFamilyCount)
+            }))
+          };
+        });
+      },
+      teacherIdentity: (id, name) => {
+        const matches = teachers.filter(item => id ? item.id === id : name && fullName(item) === name);
+        const teacher = matches.length === 1 ? matches[0] : null;
+        if (!teacher) return null;
+        const color = teacherProfileColor(teacher);
+        return {name:teacherDisplayName(teacher),photo:teacher.photo,color,ink:coordinatedInitialColor(color)};
+      },
+      familyThreads: async (studentIds, afterWrite, cached) => {
+        if (!cached) await loadSharedFamilyConversations({afterWrite});
+        return teacherParentPreviewConversations.filter(thread => studentIds.includes(thread.sharedStudentId));
+      },
+      historicalFamilies: enrolled => teacherParentPreviewConversations.filter(thread=>
+        thread.sharedStudentId && thread.messages?.length && !enrolled.has(thread.sharedStudentId)).map(thread=>{
+          const {day,timeBlock,teacher,teacherName}=adminParentConversationMetadata(thread);
+          const student=parentConversationStudent(thread);
+          return {id:`historical-family-${thread.sharedStudentId}`,name:thread.className,schoolName:thread.school,day,
+            timeBlock:day ? timeBlock : "",teacherId:teacher?.id,teacherName,dancers:[{
+              id:thread.sharedStudentId,name:thread.studentName,photo:studentPhotoMarkup(student,thread.initials),
+              guardianNames:student?.linkedFamilyNames || thread.guardianNames,hasLinkedFamily:Boolean(student?.linkedFamilyCount)
+            }]};
+      }),
+      messageTools: message => `<span class="portal-studio-message-tools">
+        <button type="button" data-action="studio-message-tool" data-value="task|${escapeText(message.id)}" aria-label="Add to Tasks" title="Add to Tasks">✓</button>
+        <button type="button" data-action="studio-message-tool" data-value="heart|${escapeText(message.id)}" aria-label="${message.adminReaction?"Remove heart reaction":"React with a heart"}" aria-pressed="${Boolean(message.adminReaction)}"><span class="signature-heart-icon" aria-hidden="true"></span></button>
+      </span>`,
+      useMessageTool: async (conversation,id,tool,button) => {
+        const index=conversation?.messages.findIndex(message=>message.id===id) ?? -1;
+        if (index<0) return false;
+        const message=conversation.messages[index];
+        if (tool==="task") { addParentMessageToTasks(conversation,message,index); return false; }
+        return tool==="heart" && await toggleStaffFamilyMessageHeart(message,button);
+      },
+      contactTeacher: id => {
+        selectedStaffTeacherId = id;
+        openCommunicationStudioView("team");
+      },
+    };
+    window.dtDirectorFamilyStudio = window.dtDirectorFamilyMessenger?.(directorFamilyOptions);
+    window.dtDirectorPortalManagement?.mount({
+      ...directorFamilyOptions,
+      root: document.getElementById("director-portal-management"),
+      openSection: openAdminSection,
+      openConversation: async (studentId) => {
+        await loadSharedFamilyConversations();
+        const conversation = teacherParentPreviewConversations.find(item => String(item.sharedStudentId) === studentId);
+        if (!conversation) { showToast("The family conversation is unavailable."); return; }
+        openAdminParentConversation(conversation);
+      },
+      renderGallery: window.dtDirectorClassCommunications.renderGallery,
+      composeAlert: (classId, refresh) => window.dtDirectorClassCommunications.composeAlert(classId, directorFamilyOptions.roster, refresh)
+    });
+  </script>
 </body>
 </html>

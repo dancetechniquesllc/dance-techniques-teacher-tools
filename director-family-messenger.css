@@ -1,0 +1,114 @@
+.portal-class-messenger {
+  display:grid; grid-template-columns:minmax(0,39%) minmax(0,1fr); min-height:365px; height:min(58vh,540px);
+  overflow:hidden; border:1px solid var(--border); border-radius:18px; background:var(--surface,#fffaf5);
+}
+.portal-message-sidebar,.portal-message-thread { display:flex; flex-direction:column; min-width:0; min-height:0; }
+.portal-message-sidebar { border-inline-end:1px solid var(--border); padding:8px; gap:6px; }
+#admin-parent-message-preview-list [data-class-message-search] {
+  min-height:42px; border:1px solid var(--border); border-radius:12px; padding:8px 10px 8px 38px;
+  background:var(--surface,#fffaf5) url("assets/search-magnifying-glass.png") no-repeat 10px center / 22px;
+  color:inherit; font:inherit;
+}
+.portal-message-threads { min-height:0; overflow:auto; }
+#admin-parent-message-preview-list .portal-message-choice {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:start; gap:7px; width:100%;
+  border:1px solid transparent; border-bottom-color:var(--border); border-radius:10px;
+  padding:7px 6px; color:var(--fg); text-align:left;
+}
+#admin-parent-message-preview-list .portal-message-sidebar .portal-message-choice[aria-pressed="true"] {
+  background:#f7e8e4;
+  border-color:var(--brick);
+  color:var(--brick);
+}
+.portal-message-avatar { flex:none; width:34px; height:34px; font-size:12px; }
+.portal-message-thread-label { display:grid; gap:2px; min-width:0; }
+.portal-message-thread-label small,.portal-message-thread header small,.portal-message-choice time { color:var(--muted,#605450); font-size:11px; font-weight:400; }
+.portal-message-choice time { max-width:10ch; text-align:right; }
+.portal-message-snippet { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px; font-weight:400; }
+.portal-message-thread header { display:flex; gap:9px; align-items:center; padding:10px 12px; border-bottom:1px solid var(--border); }
+.portal-message-thread h5 { margin:0; font-size:16px; }
+.portal-message-bubbles { display:flex; flex:1; flex-direction:column; gap:12px; min-height:0; padding:14px; overflow:auto; background:#fcf6f0; }
+
+.portal-message-empty { padding:12px; font-size:13px; }
+.portal-message-compose { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:6px; padding:8px; border-top:1px solid var(--border); }
+#admin-parent-message-preview-list .portal-message-compose textarea {
+  min-height:43px; max-height:110px; resize:vertical; padding:8px 10px;
+  border:1px solid var(--border); border-radius:13px; background:var(--surface,#fffaf5); font:inherit;
+}
+#admin-parent-message-preview-list .portal-message-compose button { background:var(--brick); border-color:var(--brick); color:#fff9f2; font-size:18px; }
+#admin-parent-message-preview-list .portal-message-compose button:disabled { opacity:.45; }
+.portal-message-send-status { grid-column:1/-1; color:var(--brick); }
+.portal-message-send-status:empty { display:none; }
+#admin-parent-message-preview-list .portal-message-studio { display:block; width:fit-content; margin:10px 0 0 auto; }
+@media (max-width:660px) {
+  .portal-class-messenger { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(120px,34%) minmax(0,1fr); min-height:510px; }
+  .portal-message-sidebar { border-inline-end:0; border-bottom:1px solid var(--border); }
+}
+
+.portal-message-choice strong { color:var(--brick); font-weight:650; }
+.portal-thread-attention-row { display:flex; flex-wrap:wrap; gap:3px; }
+.portal-thread-attention { display:inline-flex; align-items:center; padding:1px 6px; border-radius:999px; background:#f6e4af; color:#533518; font-size:10px; font-weight:650; white-space:nowrap; }
+.portal-message-channels { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); margin:7px 10px; padding:3px; gap:3px; border:1px solid var(--border); border-radius:999px; }
+#admin-parent-message-preview-list .portal-message-thread .portal-message-channels button {
+  display:flex; gap:5px; flex-wrap:wrap; align-items:center; justify-content:center; min-height:32px; padding:3px 5px;
+  border:0; border-radius:999px; background:transparent; color:var(--brick); font-size:13px; font-weight:650;
+}
+#admin-parent-message-preview-list .portal-message-thread .portal-message-channels button[aria-pressed="true"] { background:#f4dbd8; color:var(--brick); }
+#admin-parent-message-preview-list .portal-message-sidebar .portal-message-choice:focus-visible,
+#admin-parent-message-preview-list .portal-message-thread button:focus-visible {
+  outline:2px solid var(--brick); outline-offset:-2px; box-shadow:none;
+}
+.portal-class-message { display:flex; align-items:end; gap:7px; max-width:87%; align-self:flex-start; }
+.portal-class-message.outgoing { flex-direction:row-reverse; align-self:flex-end; }
+.portal-class-message .portal-incident-sender-avatar { flex:none; }
+.portal-class-message-copy { display:grid; justify-items:start; gap:3px; min-width:0; }
+.portal-class-message.outgoing .portal-class-message-copy { justify-items:end; }
+#admin-parent-message-preview-list .portal-class-message-copy > .family-reference-pill {
+  width:min(144px,100%); min-height:32px; padding:0; border:0; background:transparent; box-shadow:none;
+}
+.portal-class-bubble { padding:7px 10px; border-radius:13px 13px 13px 4px; background:color-mix(in srgb,var(--sage) 62%,white); }
+.portal-class-bubble.additional-guardian { background:#f2cf78; }
+.portal-class-bubble.admin { background:var(--blush); border-radius:13px 13px 4px 13px; }
+.portal-class-bubble.teacher { background:color-mix(in srgb,var(--portal-author-color,#a8b49c) 28%,white); border-radius:13px 13px 4px 13px; }
+.portal-class-bubble strong { font-size:12px; font-weight:650; }
+.portal-class-bubble p { white-space:pre-wrap; overflow-wrap:anywhere; font-size:14px; font-weight:400; }
+.portal-class-bubble time { color:#605450; font-size:11px; }
+.portal-teacher-message-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px; padding:8px; border-top:1px solid var(--border); }
+#admin-parent-message-preview-list .portal-teacher-message-actions button { min-height:40px; font-size:13px; font-weight:650; }
+#admin-parent-message-preview-list .portal-message-compose textarea { field-sizing:content; }
+
+.portal-messages-title { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:8px; }
+#admin-parent-message-preview-list .portal-messages-title h4 { margin:0; }
+#admin-parent-message-preview-list .portal-messages-title .portal-new-message {
+  min-height:36px; padding:4px 14px; border:1px solid #859a83; border-radius:999px;
+  background:var(--sage); color:#263c2c; font-size:13px; font-weight:700;
+}
+.portal-new-message-dialog input { box-sizing:border-box; width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:10px; background:var(--surface); font:inherit; }
+.portal-new-message-families { display:grid; gap:4px; margin-top:8px; }
+.portal-new-message-families button {
+  display:flex; align-items:center; gap:8px; min-height:44px; padding:5px 9px;
+  border:1px solid var(--border); border-radius:10px; background:var(--surface); color:var(--brick); text-align:left;
+}
+
+[data-unified-family-messages] :is([data-legacy-family-heading],.admin-parent-search-filter,[data-parent-conversation-category="none"]) { display:none; }
+[data-unified-family-messages] #admin-parent-message-preview-list { display:block; }
+[data-unified-family-messages] [data-parent-conversation-category="all"] { display:grid; }
+.portal-message-dancer-heading { flex:1; min-width:0; }
+.portal-message-name-row { display:flex; flex-wrap:wrap; align-items:center; gap:5px 10px; justify-content:space-between; }
+.portal-message-header-pills { display:flex; flex-wrap:wrap; gap:4px; margin-inline-start:auto; }
+.portal-message-header-pills span { border-radius:999px; padding:2px 8px; font-size:11px; font-weight:650; white-space:nowrap; }
+.portal-message-teacher-pill { background:var(--header-teacher-color,#f3e4e0); color:var(--header-teacher-ink,#533d3b); }
+.portal-message-schedule-pill { background:#e8e6e4; color:#534e4b; }
+.portal-studio-message-tools { display:flex; justify-content:end; gap:4px; margin-top:2px; }
+#admin-parent-message-preview-list .portal-studio-message-tools button { min-height:23px; padding:0 5px; border:0; border-radius:5px; background:transparent; color:var(--brick); font-size:12px; }
+#admin-parent-message-preview-list .portal-studio-message-tools button .signature-heart-icon { width:13px; height:13px; }
+
+.admin-parent-message-preview:not([data-unified-family-messages]) [data-parent-conversation-category="all"] { display:none; }
+
+.portal-new-message-dialog { width:min(560px,calc(100vw - 24px)); max-height:80dvh; padding:14px; border:1px solid var(--border); border-radius:16px; background:var(--surface); color:var(--fg); }
+.portal-new-message-dialog::backdrop { background:rgb(34 20 21 / .38); }
+.portal-new-message-dialog header { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; }
+.portal-new-message-dialog header h4 { margin:0; color:var(--brick); }
+.portal-new-message-dialog header button { border:0; background:var(--blush); border-radius:50%; width:34px; height:34px; color:var(--brick); font-size:20px; }
+.portal-incident-sender-avatar { display:grid; place-items:center; width:29px; aspect-ratio:1; border-radius:50%; overflow:hidden; background:#f4dbd8; color:var(--brick); font-size:11px; font-weight:600; }
+.portal-incident-sender-avatar img { width:100%; height:100%; object-fit:cover; }

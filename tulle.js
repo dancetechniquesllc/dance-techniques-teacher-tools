@@ -4,7 +4,8 @@
   const TULLE_VERSION = 1;
   const TULLE_UI_KEY = "dt-tulle-ui-v1";
   const TULLE_CONTEXT_KEY = "dt-tulle-context-v1";
-  const DIRECTOR_ROLE = "director";
+  const dashboardRoles = ["director", "admin"];
+  let measurementRequest = 0;
   const SAFE_MARGIN = 12;
   const rootId = "tulle-root";
   const modelProvider = Object.freeze({ enabled: false, ask: async () => null });
@@ -15,7 +16,8 @@
     ["unpaid", "View unpaid tuition"],
     ["create-class", "Create a class"],
     ["today", "Open today’s schedule"],
-    ["birthdays", "View birthdays this week"]
+    ["birthdays", "View birthdays this week"],
+    ["measurements", "Check recital measurements"]
   ];
 
   const personality = Object.freeze({
@@ -106,7 +108,12 @@
     && ["127.0.0.1", "localhost"].includes(location.hostname);
 
   const currentRole = () => String(window.dtCurrentProfile?.role || document.body.dataset.userRole || "").toLowerCase();
-  const isAuthorized = () => isTourDemo() || (document.body.dataset.authenticated === "true" && currentRole() === DIRECTOR_ROLE);
+  const measurementProfile = () => {
+    const profile = window.dtCurrentProfile;
+    return document.body.dataset.authenticated === "true" && profile?.id
+      && [...dashboardRoles, "teacher"].includes(profile.role) ? profile : null;
+  };
+  const isAuthorized = () => isTourDemo() || Boolean(measurementProfile());
   const storageSuffix = () => state.profileId || (isTourDemo() ? "tour" : "device");
   const uiStorageKey = () => `${TULLE_UI_KEY}:${storageSuffix()}`;
   const contextStorageKey = () => `${TULLE_CONTEXT_KEY}:${storageSuffix()}`;
@@ -162,7 +169,7 @@
     root.className = "tulle-root";
     root.dataset.unsavedIgnore = "true";
     root.innerHTML = `
-      <button class="tulle-launcher" type="button" aria-label="Open TULLE, Your Director Dashboard Assistant" aria-expanded="false">
+      <button class="tulle-launcher" type="button" aria-label="Open TULLE" aria-expanded="false">
         <img src="assets/tulle-solo.png" alt="">
         <span class="tulle-state-orb" aria-hidden="true">☀</span>
       </button>
@@ -254,6 +261,10 @@
     const { root, launcher, panel, stateOrb, sleep, reduceMotion } = elements();
     if (!root) return;
     root.hidden = !isAuthorized();
+    const teacherMode = currentRole() === "teacher" && !isTourDemo();
+    root.querySelectorAll("[data-tulle-quick]").forEach((button) => {
+      button.hidden = teacherMode && button.dataset.tulleQuick !== "measurements";
+    });
     root.classList.toggle("is-asleep", state.asleep);
     root.classList.toggle("is-reduced-motion", state.reduceMotion);
     if (stateOrb) stateOrb.textContent = state.asleep ? "☾" : "☀";
@@ -309,6 +320,7 @@
   };
 
   const clearOutput = () => {
+    measurementRequest += 1;
     const { response, choices, review } = elements();
     if (response) { response.hidden = true; response.innerHTML = ""; }
     if (choices) { choices.hidden = true; choices.innerHTML = ""; }
@@ -761,10 +773,148 @@
     });
   };
 
+  const nextMeasurementDanceDay = (rosterClass, closures) => {
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Chicago" }).format(new Date());
+    const start = new Date(`${today}T12:00:00`);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 90);
+    const school = schoolProfileByName(rosterClass.schoolName);
+    const teacher = teachers.find((item) => item.id === rosterClass.teacherId);
+    return payrollClassDatesBetween(rosterClass, start, end, "Scheduled class").find((entry) => {
+      if (entry.status !== "payable") return false;
+      const event = { school: rosterClass.schoolName, isd: school?.isd };
+      return !closures.some((closure) => closure.date === entry.date && closureMatchesEvent(closure, event)
+        && !teacher?.closureClassOverrides?.some((override) => override.date === entry.date
+          && enrollmentSchoolNameMatches(override.schoolName, rosterClass.schoolName)
+          && (!closure.isd || isdNameMatches(closure.isd, override.isd))
+          && (!closure.reason || override.reason === closure.reason)));
+    })?.date || "";
+  };
+
+  const measurementGroup = (name) => ({ name, children: new Map(), dancers: new Map(), next: "" });
+  const addMeasurementDancer = (group, record) => {
+    group.dancers.set(record.student.id, record);
+    if (record.next && (!group.next || record.next < group.next)) group.next = record.next;
+  };
+  const measurementOutstanding = (group) =>
+    [...group.dancers.values()].filter((record) => record.missing.length).length;
+  const measurementChild = (parent, id, name) => {
+    if (!parent.children.has(id)) parent.children.set(id, measurementGroup(name));
+    return parent.children.get(id);
+  };
+  const measurementChildren = (group) =>
+    [...group.children.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const measurementDate = (date) => date
+    ? new Date(`${date}T12:00:00`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
+    : "No upcoming date found";
+
+  const showMeasurements = async (intent) => {
+    const profile = measurementProfile();
+    if (!profile || isTourDemo()) return respond("Sign in to see live recital measurements.");
+    const request = measurementRequest;
+    const canShow = () => request === measurementRequest && measurementProfile()?.id === profile.id
+      && measurementProfile()?.role === profile.role;
+    respond("Checking live recital measurements…");
+    let loaded;
+    try {
+      loaded = await loadSharedClassesAndRosters(profile);
+    } catch (error) {
+      console.warn("Could not load TULLE recital measurements.", error);
+    }
+    if (!canShow()) return;
+    if (!loaded || typeof window.dancerRequiresRecitalMeasurements !== "function") return respond("I couldn’t load live recital measurements. Please try again.");
+
+    const directorMode = dashboardRoles.includes(profile.role);
+    const classes = directorMode ? rosterClasses : teacherRosterClasses().filter((item) => item.teacherId === profile.id);
+    const report = measurementGroup("");
+    const closures = allClosureMarkers();
+    const query = normalize(intent.teacher);
+    const eligibleClasses = classes.filter((item) => item.sourceActive === true);
+    const matchingTeachers = new Set(eligibleClasses.map((item) => item.teacherId).filter((id) => {
+      const teacher = teachers.find((item) => item.id === id);
+      const fullName = normalize([teacher?.firstName, teacher?.lastName].filter(Boolean).join(" "));
+      return query && (normalize(rosterTeacherName(id)) === query || fullName === query || fullName.split(" ").includes(query));
+    }));
+    if (query && matchingTeachers.size !== 1) {
+      return respond(matchingTeachers.size ? "More than one teacher matches. Try the teacher’s full name."
+        : "I couldn’t find that teacher among the classes you can access.");
+    }
+
+    for (const rosterClass of eligibleClasses) {
+      if (query && !matchingTeachers.has(rosterClass.teacherId)) continue;
+      const students = rosterEnrolled(rosterClass).filter((student) => student.id && student.photoPathConfirmed
+        && window.dancerRequiresRecitalMeasurements(student));
+      if (!students.length) continue;
+      const teacher = measurementChild(report, rosterClass.teacherId, rosterTeacherName(rosterClass.teacherId));
+      const school = measurementChild(teacher, rosterClass.partnerSchoolId || rosterClass.schoolName, rosterClass.schoolName);
+      const classGroup = measurementChild(school, rosterClass.id, rosterClass.name);
+      const next = nextMeasurementDanceDay(rosterClass, closures);
+      for (const student of students) {
+        const record = { student, rosterClass, next, missing: teacherStudentMissingMeasurements(student) };
+        [teacher, school, classGroup].forEach((group) => addMeasurementDancer(group, record));
+      }
+    }
+
+    const renderDancer = ({ student, rosterClass, next, missing }) => {
+      const name = rosterStudentFullName(student);
+      const key = `measurement-${rosterClass.id}-${student.id}`;
+      state.choices.set(key, { run: () => {
+        if (!canShow()) return;
+        closePanel();
+        openTeacherMeasurements(rosterClass.id, student.id, directorMode);
+      } });
+      const missingLabel = missing.length ? `Missing: ${missing.join(", ")}` : "Measurements complete";
+      return `<li class="tulle-measurement-dancer">
+        <span class="tulle-birthday-photo">${studentPhotoMarkup(student, rosterStudentInitials(student))}</span>
+        <div><strong>${safe(name)}</strong><small>${safe(missingLabel)} · ${safe(measurementDate(next))}</small></div>
+        <button type="button" class="tulle-quick-action" data-tulle-choice="${safe(key)}" aria-label="Open measurements for ${safe(name)}">Open record</button>
+      </li>`;
+    };
+    const stats = (group) => {
+      const total = group.dancers.size;
+      const remaining = measurementOutstanding(group);
+      const percent = Math.floor((total - remaining) * 100 / total);
+      return `${remaining} still need measuring · ${total} required · ${percent}% complete`;
+    };
+    const details = (group, contents, open) => `<details class="tulle-measurement-group"${open ? " open" : ""}>
+      <summary><strong>${safe(group.name)}</strong><small>${safe(stats(group))}</small>
+      <small>Next dance day · ${safe(measurementDate(group.next))}</small></summary>${contents}</details>`;
+    const renderTeacher = (teacher, done) => details(teacher, measurementChildren(teacher)
+      .filter((school) => done || measurementOutstanding(school))
+      .map((school) => details(school, measurementChildren(school).map((classGroup) => {
+        const dancers = [...classGroup.dancers.values()].filter((record) => done || record.missing.length)
+          .sort((a, b) => rosterStudentFullName(a.student).localeCompare(rosterStudentFullName(b.student)));
+        if (!dancers.length) return "";
+        return `<section class="tulle-measurement-class"><h5>${safe(classGroup.name)}</h5>
+          <ul>${dancers.map(renderDancer).join("")}</ul></section>`;
+      }).join(""), !done)), !done || Boolean(query));
+
+    const teachersInReport = measurementChildren(report);
+    if (!teachersInReport.length) return respond("No dancers require recital measurements in these classes.");
+    const outstanding = teachersInReport.filter(measurementOutstanding);
+    const done = teachersInReport.filter((teacher) => !measurementOutstanding(teacher));
+    const response = elements().response;
+    if (!response) return;
+    response.innerHTML = `<div class="tulle-measurement-report">
+      ${intent.completed ? "" : `<h4>Outstanding recital measurements</h4>${outstanding.map((teacher) => renderTeacher(teacher, false)).join("") || "<p>Everyone is measured.</p>"}`}
+      <h4>All Done! ✓</h4>${done.map((teacher) => renderTeacher(teacher, true)).join("") || "<p>No teachers have finished all their measurements yet.</p>"}
+    </div>`;
+    response.hidden = false;
+  };
+
   const parseIntent = (raw) => {
     const text = String(raw || "").trim();
     const normalized = normalize(text);
     if (!normalized) return { kind: "empty" };
+    if (/\b(measurements?|measure[ds]?|measuring)\b/.test(normalized)) {
+      const teacher = text.match(/\b(?:does|did)\s+(.+?)\s+(?:still\s+)?(?:need|have)\b/i)
+        || text.match(/\b(?:for|by)\s+((?:ms|miss|mrs|mr|teacher)\.?\s+[^?!]+)|((?:ms|miss|mrs|mr)\.\s+[\w'’-]+)\s+still\b/i);
+      return {
+        kind: "measurements",
+        teacher: (teacher?.[1] || teacher?.[2] || "").replace(/[?.!]+$/, "").trim(),
+        completed: /\b(?:all done|completed|finished)\b/.test(normalized)
+      };
+    }
     if (/\b(send|email|newsletter)\b/.test(normalized)) return { kind: "newsletter" };
     if (/\b(create|add|new)\b.*\bclass\b/.test(normalized)) return { kind: "create-class", risk: "review" };
     if (/\b(unpaid|outstanding|tuition balance|balances)\b/.test(normalized)) return { kind: "unpaid" };
@@ -811,6 +961,11 @@
   };
 
   const runIntent = (intent) => {
+    if (!isAuthorized()) return;
+    if (currentRole() === "teacher" && !isTourDemo() && intent.kind !== "measurements") {
+      clearOutput();
+      return respond("Ask me who still needs measurements in your classes.");
+    }
     state.context.lastIntent = intent.kind;
     saveContext();
     clearOutput();
@@ -821,6 +976,8 @@
         return openNewsletterSafely();
       case "create-class":
         return openCreateClassReview();
+      case "measurements":
+        return showMeasurements(intent);
       case "unpaid":
         return outstandingBalances();
       case "birthdays":
@@ -983,14 +1140,16 @@
     });
     root.addEventListener("click", (event) => {
       const quick = event.target.closest("[data-tulle-quick]");
-      if (quick) {
+      if (quick && isAuthorized()) {
+        if (!isTourDemo() && currentRole() === "teacher" && quick.dataset.tulleQuick !== "measurements") return;
         const actions = {
           newsletter: { kind: "newsletter" },
           "find-dancer": { kind: "empty" },
           unpaid: { kind: "unpaid" },
           "create-class": { kind: "create-class", risk: "review" },
           today: { kind: "today" },
-          birthdays: { kind: "birthdays" }
+          birthdays: { kind: "birthdays" },
+          measurements: { kind: "measurements" }
         };
         if (quick.dataset.tulleQuick === "find-dancer") {
           respond("Absolutely—I can help with that.", [], "Type the dancer’s name below.");
@@ -1023,6 +1182,7 @@
 
   const initialize = () => {
     buildShell();
+    if (state.profileId !== String(window.dtCurrentProfile?.id || "")) clearOutput();
     loadState();
     bindEvents();
     applyPosition();

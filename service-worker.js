@@ -1,5 +1,7 @@
-const CACHE_NAME = "my-dance-techniques-v391-parent-boutique-review";
+const CACHE_NAME = "my-dance-techniques-v392-director-messenger-measurements";
 const CORE_ASSETS = [
+  "./director-family-messenger.js",
+  "./director-family-messenger.css",
   "./boutique-payment-reviews.js",
   "./photo-frame-library.js",
   "./photo-frame-gallery.css",

@@ -429,3 +429,26 @@
     transition: none !important;
   }
 }
+
+.tulle-measurement-report h4 { margin: .7rem 0 .45rem; }
+.tulle-measurement-group {
+  margin-block: .4rem;
+  padding: .45rem;
+  border: 1px solid #edc5c0;
+  border-radius: .75rem;
+}
+.tulle-measurement-group summary { cursor: pointer; }
+.tulle-measurement-group small { display: block; color: #695955; font-weight: 500; }
+.tulle-measurement-class h5 { margin: .5rem 0 .2rem; }
+.tulle-measurement-class ul { padding: 0; margin: 0; list-style: none; }
+.tulle-measurement-dancer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  padding-block: .35rem;
+  border-top: 1px solid #edc5c0;
+}
+.tulle-measurement-dancer > div { flex: 1 1 8rem; overflow-wrap: anywhere; }
+.tulle-measurement-dancer > button { margin-inline-start: auto; }
+#tulle-root [data-tulle-quick][hidden] { display: none; }

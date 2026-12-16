@@ -1477,6 +1477,7 @@
     while(state.loading)await new Promise((resolve)=>setTimeout(resolve,50));
     await initialize(false);
   };
+  window.dancerRequiresRecitalMeasurements = (student) => recitalConflictDetails(student)?.kind !== "no-recital";
   window.renderBigStage=()=>initialize(false);
   initialize(false);
 })();
