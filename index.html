@@ -57875,7 +57875,6 @@
     };
     const musicSignedUrlCache = new Map();
     const musicSignedUrlRequests = new Map();
-    let musicNextTrackPreloader = null;
     let musicPlaybackRequestId = 0;
 
     const cachedMusicTrackUrl = (track) => {
@@ -57912,15 +57911,7 @@
         const path = item.path || tracks[index]?.storage_path;
         if (path) musicSignedUrlCache.set(path, { url: item.signedUrl, expiresAt: Date.now() + (50 * 60 * 1000) });
       });
-      const firstTrack = musicPlaylistTracks(playlist)[0];
-      const firstUrl = cachedMusicTrackUrl(firstTrack);
-      if (firstUrl && musicLibraryState.selectedPlaylistId === playlist.id && !musicLibraryState.currentTrackId) {
-        const preloader = new Audio();
-        preloader.preload = "auto";
-        preloader.src = firstUrl;
-        preloader.load();
-        musicNextTrackPreloader = preloader;
-      }
+
     };
     const preloadUpcomingMusicTrack = async () => {
       const tracks = currentMusicPlaylistTracks();
@@ -57928,13 +57919,8 @@
       const nextTrack = tracks[currentIndex + 1];
       if (!nextTrack?.storage_path || nextTrack.workshop_preview) return;
       try {
-        const url = await musicTrackSignedUrl(nextTrack);
-        if (!url || musicLibraryState.currentTrackId !== tracks[currentIndex]?.id) return;
-        const preloader = new Audio();
-        preloader.preload = "auto";
-        preloader.src = url;
-        preloader.load();
-        musicNextTrackPreloader = preloader;
+        // Prepare authorization without starting a second audio download.
+        await musicTrackSignedUrl(nextTrack);
       } catch (error) {
         console.warn("The next DT Tunes song could not be prepared early.", error);
       }
@@ -58549,6 +58535,24 @@
       return musicPlaylistTracks(playlist);
     };
 
+    const updateMusicProgress = (audio, duration = audio?.duration) => {
+      const currentTime = Number(audio?.currentTime || 0);
+      const progress = duration > 0 ? Math.min(100, currentTime / duration * 100) : 0;
+      const currentLabel = musicDurationLabel(currentTime);
+      const durationLabel = musicDurationLabel(duration);
+      document.querySelectorAll("[data-music-progress]").forEach((element) => {
+        element.disabled = !Number.isFinite(audio?.duration) || audio.duration <= 0;
+        element.value = progress;
+        element.setAttribute("aria-valuetext", `${currentLabel} of ${durationLabel}`);
+      });
+      document.querySelectorAll("[data-music-current-time]").forEach((element) => { element.textContent = currentLabel; });
+      document.querySelectorAll("[data-music-duration]").forEach((element) => { element.textContent = durationLabel; });
+      document.querySelectorAll("[data-my-day-music-progress]").forEach((element) => { element.style.width = `${progress}%`; });
+      document.querySelectorAll("[data-my-day-music-time]").forEach((element) => {
+        element.textContent = `${currentLabel} / ${durationLabel}`;
+      });
+    };
+
     const updateMyDayMusicPlayer = () => {
       const audio = document.getElementById("dt-tunes-audio");
       const playlist = musicLibraryState.playlists.find((item) => item.id === (musicLibraryState.playbackPlaylistId || musicLibraryState.selectedPlaylistId));
@@ -58556,7 +58560,6 @@
       const title = track?.title || (playlist ? `${musicPlaylistTracks(playlist).length} songs ready` : "Ready when you are");
       const isPlaying = Boolean(track?.workshop_preview ? musicLibraryState.previewPlaying : (audio && !audio.paused && !audio.ended && audio.src));
       const duration = Number.isFinite(audio?.duration) ? audio.duration : Number(track?.duration_seconds || 0);
-      const progress = duration > 0 ? Math.min(100, (Number(audio?.currentTime || 0) / duration) * 100) : 0;
       document.querySelectorAll("[data-my-day-music-title]").forEach((element) => { element.textContent = title; });
       const playlistOptions = musicLibraryState.playlists
         .map((item) => `<option value="${escapeText(item.id)}">${escapeText(item.name)}</option>`)
@@ -58574,17 +58577,7 @@
         button.textContent = isPlaying ? "❚❚" : "▶";
         button.setAttribute("aria-label", isPlaying ? "Pause DT Tunes" : "Play DT Tunes");
       });
-      document.querySelectorAll("[data-music-progress]").forEach((element) => {
-        element.disabled = !Number.isFinite(audio?.duration) || audio.duration <= 0;
-        element.value = progress;
-        element.setAttribute("aria-valuetext", `${musicDurationLabel(audio?.currentTime || 0)} of ${musicDurationLabel(duration)}`);
-      });
-      document.querySelectorAll("[data-music-current-time]").forEach((element) => { element.textContent = musicDurationLabel(audio?.currentTime || 0); });
-      document.querySelectorAll("[data-music-duration]").forEach((element) => { element.textContent = musicDurationLabel(duration); });
-      document.querySelectorAll("[data-my-day-music-progress]").forEach((element) => { element.style.width = `${progress}%`; });
-      document.querySelectorAll("[data-my-day-music-time]").forEach((element) => {
-        element.textContent = `${musicDurationLabel(audio?.currentTime || 0)} / ${musicDurationLabel(duration)}`;
-      });
+      updateMusicProgress(audio, duration);
       document.querySelectorAll("[data-my-day-music-repeat]").forEach((button) => {
         button.setAttribute("aria-pressed", String(musicLibraryState.repeatCurrentTrack));
         button.textContent = musicLibraryState.repeatCurrentTrack ? "↻ Repeating" : "↻ Repeat";
@@ -58700,8 +58693,9 @@
     });
 
     dtTunesAudio?.addEventListener("timeupdate", () => {
+      if (!Number.isFinite(dtTunesAudio.duration)) return;
       updateMusicMediaPosition();
-      updateMyDayMusicPlayer();
+      updateMusicProgress(dtTunesAudio);
     });
     dtTunesAudio?.addEventListener("durationchange", () => {
       updateMusicMediaPosition();
