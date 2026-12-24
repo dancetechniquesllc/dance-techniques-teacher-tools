@@ -122,13 +122,25 @@
     const today = new Date();
     return (today.getFullYear() - born.getFullYear()) * 12 + today.getMonth() - born.getMonth() - (today.getDate() < born.getDate() ? 1 : 0);
   };
+  const majorityRecitalRequirement = (classes, fallback = "either") => {
+    const seen = new Set();
+    const needs = { ballet: 0, tap: 0 };
+    for (const student of classes.flatMap(recitalEnrolled)) {
+      const prior = String(student.requestedDanceStyle || student.requested_dance_style || "").trim().toLowerCase();
+      if (!["tap", "ballet"].includes(prior)) continue;
+      const id = student.id || student.student_id || student;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      needs[prior === "tap" ? "ballet" : "tap"]++;
+    }
+    if (needs.ballet > needs.tap) return "ballet";
+    if (needs.tap > needs.ballet) return "tap";
+    return seen.size ? "either" : fallback;
+  };
   const requirementFor = (item) => {
     const saved=String(item.recitalPerformance||item.recital_performance||"").toLowerCase();
     if(["ballet","tap"].includes(saved))return saved;
-    const needs=recitalEnrolled(item).reduce((counts,student)=>{const prior=String(student.requestedDanceStyle||student.requested_dance_style||"").trim().toLowerCase();if(prior==="tap")counts.ballet+=1;else if(prior==="ballet")counts.tap+=1;return counts;},{ballet:0,tap:0});
-    if(needs.ballet>needs.tap)return "ballet";
-    if(needs.tap>needs.ballet)return "tap";
-    return "either";
+    return majorityRecitalRequirement([item]);
   };
   const classRecord = (item) => {
     const students = enrolled(item),recitalStudents=recitalEnrolled(item);
@@ -158,7 +170,9 @@
       { id:"tour-lexi", name:"Ms. Lexi", schools:["Primrose Rockwall","Primrose North Rockwall","Primrose Rowlett","Highview Learning Center"], classes:[["Tots",7,20,31,"either"],["2s",5,25,35,"tap"],["Preschool",9,36,47,"ballet"],["Pre-K",8,48,59,"either"]] },
       { id:"tour-taylor", name:"Ms. Taylor", schools:["Celebree Plano Los Rios","Children's Lighthouse Rockwall","Kids Unlimited"], classes:[["Tots",4,19,29,"ballet"],["Young 2s",6,25,34,"either"],["Preschool",8,37,48,"tap"]] },
       { id:"tour-tiffany", name:"Ms. Tiffany", schools:["Children's Lighthouse Fate","Cotton Mill Rowlett","Primrose Wylie"], classes:[["2s",3,25,36,"either"],["Preschool",10,37,49,"ballet"],["Pre-K",7,49,60,"tap"]] },
-      { id:"tour-erika", name:"Ms. Erika", schools:["Kiddie Academy Murphy","Oakhill Day School"], classes:[["Tots",5,18,28,"tap"],["2s",4,26,36,"either"],["Preschool",6,38,50,"ballet"]] }
+      { id:"tour-erika", name:"Ms. Erika", schools:["Kiddie Academy Murphy","Oakhill Day School"], classes:[["Tots",5,18,28,"tap"],["2s",4,26,36,"either"],["Preschool",6,38,50,"ballet"]] },
+      { id:"tour-combo-a", name:"Ms. Rowan", schools:["Tour Meadow School"], classes:[["Preschool",4,36,42,"ballet"]] },
+      { id:"tour-combo-b", name:"Ms. Avery", schools:["Tour Willow School"], classes:[["Preschool",5,38,44,"ballet"]] }
     ];
     let sequence=0;
     return teachers.flatMap((teacher)=>teacher.schools.flatMap((school,schoolIndex)=>teacher.classes
@@ -258,6 +272,16 @@
   const comboSetKey = (classes) => classes.map(item=>String(item.id)).sort().join("||");
   const comboSetFor = (item) => state.groups.filter(group=>!group.crossTeacher&&group.decision!=="rejected").flatMap(group=>group.stageSets).find(set=>set.some(member=>member.id===item.id)) || [item];
   const comboSetIsOpen = (classes) => state.comboOpenSets[comboSetKey(classes)] === true;
+  const seedTourComboExample = () => {
+    if (document.body.dataset.tourMode !== "true") return;
+    for (const group of state.groups) {
+      for (const set of group.stageSets) {
+        if (set.length !== 1 || !set[0].teacherId.startsWith("tour-combo-")) continue;
+        const key = comboSetKey(set);
+        if (!Object.hasOwn(state.comboOpenSets, key)) state.comboOpenSets[key] = true;
+      }
+    }
+  };
   const comboOpenToggle = (item,combined) => {
     const members=comboSetFor(item),key=comboSetKey(members);
     return `<span class="stage-combo-open ${combined?"is-combined":"is-single"}"><label class="stage-combo-switch"><span>Open for Combo</span><input type="checkbox" role="switch" data-stage-combo-open="${esc(key)}" aria-label="Open for Combo: ${esc(members.map(member=>member.name).join(" + "))}" ${comboSetIsOpen(members)?"checked":""}><i aria-hidden="true"></i></label>${comboSetIsOpen(members)?`<button type="button" class="stage-combo-eye" data-stage-combo-inspect="${esc(key)}" data-dt-action-icon="view" aria-label="View All Combo Matches for ${esc(members.map(member=>member.name).join(" + "))}" title="View All Combo Matches"></button>`:""}</span>`;
@@ -289,7 +313,7 @@
     if(!candidate?.compatible)return {error:"This option is no longer compatible. Reopen the list to see current matches."};
     const members=[...source,...candidate.members],key=comboSetKey(members),suggestion=crossTeacherSuggestions(state.classes,state.groups).find(group=>comboSetKey(group.classes)===key);
     if(!suggestion)return {error:"This match could not be created. Please refresh the match list."};
-    const before=state.groups,selected={...suggestion,id:crypto.randomUUID(),decision:"approved",showsLinked:false};
+    const before=state.groups,selected={...suggestion,id:crypto.randomUUID(),decision:"approved",showsLinked:false,requirement:majorityRecitalRequirement(members,suggestion.requirement)};
     rememberPlannerState();state.groups=[...state.groups.filter(group=>!(group.crossTeacher&&group.decision==="suggested"&&comboSetKey(group.classes)===key)),selected];
     if(!await savePlannerWorkspace()){state.groups=before;state.history.pop();return {error:"Your selection could not be saved. Please try again."};}
     rebuildCrossTeacherSuggestions();return {selected};
@@ -688,7 +712,7 @@
     const classes=units.flatMap(unit=>unit.classes),ids=new Set(classes.map(item=>item.id)),before=state.groups,teacherIds=[...new Set(classes.map(item=>item.teacherId))];
     if(selected.length<2||units.length!==selected.length||ids.size!==classes.length||classes.reduce((sum,item)=>sum+item.count,0)>STAGE_CAP)return {error:"Select at least two rows in this recital with 12 or fewer total dancers."};
     const requirements=[...new Set(units.map(unit=>unit.group.requirement))];
-    const combined={id:crypto.randomUUID(),name:theme,theme,requirement:requirements.length===1?requirements[0]:"either",relationship:"combine",quality:"manual",decision:"approved",owner:"shared",teacherIds,crossTeacher:true,showsLinked:true,manualCombination:true,classes,stageSets:[classes],teacherShows:classes.map(teacherShowForItem),showAssignments:Object.fromEntries(classes.map(item=>[item.id,teacherShowForItem(item)])),analysis:{reasons:["Combined manually within the same recital."]}};
+    const combined={id:crypto.randomUUID(),name:theme,theme,requirement:majorityRecitalRequirement(classes,requirements.length===1?requirements[0]:"either"),relationship:"combine",quality:"manual",decision:"approved",owner:"shared",teacherIds,crossTeacher:true,showsLinked:true,manualCombination:true,classes,stageSets:[classes],teacherShows:classes.map(teacherShowForItem),showAssignments:Object.fromEntries(classes.map(item=>[item.id,teacherShowForItem(item)])),analysis:{reasons:["Combined manually within the same recital."]}};
     const previousPlan=state.productionPlans[recital],oldOrder=recitalUnits(recital).map(unit=>unit.group.id),rowOrder=[];
     oldOrder.forEach(id=>{if(selected.includes(id)){if(!rowOrder.includes(combined.id))rowOrder.push(combined.id);}else rowOrder.push(id);});
     recitalCombineSaving=true;
@@ -1179,7 +1203,7 @@
     const generated=generatedGroups(state.classes);
     state.groups=enforceStageCapacity(enforceUniqueRoutinePerSchool(mergePlans(generated,workspace||persisted)));state.persisted=true;state.loading=false;
     const adjusted=state.groups.some((group)=>group.schoolRuleAdjusted);
-    state.notice=adjusted?"Classes at the same school were separated into different routines.":force?"Suggestions recalculated. Approved, modified, and locked decisions were preserved.":"";if(!state.showPlan||!Object.keys(state.showPlan.classShow||{}).length)buildShows(false);ensureRecitalAssignments();rebuildCrossTeacherSuggestions();if(!adjusted&&!force)state.notice="";render();window.dispatchEvent(new CustomEvent("dt:recital-planner-ready"));
+    state.notice=adjusted?"Classes at the same school were separated into different routines.":force?"Suggestions recalculated. Approved, modified, and locked decisions were preserved.":"";if(!state.showPlan||!Object.keys(state.showPlan.classShow||{}).length)buildShows(false);ensureRecitalAssignments();seedTourComboExample();rebuildCrossTeacherSuggestions();if(!adjusted&&!force)state.notice="";render();window.dispatchEvent(new CustomEvent("dt:recital-planner-ready"));
     } catch(error) { state.loading=false; console.error("Big Stage saved plans could not load",error); if(root())root().innerHTML=`<div class="stage-empty">Saved planning work could not load. Refresh to try again. No planning changes have been saved.</div>`; }
   };
   const refreshBoardGroup = (group) => {
@@ -1202,6 +1226,8 @@
     group.stageSets=group.stageSets.map(set=>set.filter(item=>!combinedIds.has(item.id))).filter(set=>set.length);
     group.stageSets.push(members);
     refreshBoardGroup(group);
+    const fallback=members.every(item=>item.requirement===left.requirement)?left.requirement:"either";
+    group.requirement=majorityRecitalRequirement(members,fallback);
     await persistGroup(group);
     await savePlannerWorkspace();
     state.notice=`${members.length} classes in the same show are combined.`;render();
@@ -1349,8 +1375,8 @@
     if(event.target.closest("[data-stage-build-shows]")){buildShows(true);state.view="show";render();return;}
     const card=event.target.closest("[data-stage-group]");if(!card)return;const group=state.groups.find((item)=>item.id===card.dataset.stageGroup);if(!group)return;
     if(event.target.closest("[data-stage-link-shows]")){group.showsLinked=!group.showsLinked;state.notice=group.showsLinked?`${group.classes.map((item,index)=>`${item.teacher} Show ${group.teacherShows?.[index]||state.schoolShows[`${item.teacherId}::${item.school}`]||state.showPlan?.classShow?.[item.id]||"?"}`).join(" + ")} linked for the same recital.`:"The teacher shows are no longer linked.";render();return;}
-    if(event.target.closest("[data-stage-approve]")){if(!group.manualCombination&&hasSchoolConflict(group.classes)){state.notice="Two classes at the same school cannot perform the same routine.";render();return;}if(String(group.id).startsWith("cross-"))group.id=crypto.randomUUID();group.decision="approved";await persistGroup(group);state.notice=`${group.name} approved.`;render();}
-    if(event.target.closest("[data-stage-lock]")){if(!group.manualCombination&&hasSchoolConflict(group.classes)){state.notice="Two classes at the same school cannot perform the same routine.";render();return;}if(String(group.id).startsWith("cross-"))group.id=crypto.randomUUID();group.decision="locked";await persistGroup(group);state.notice=`${group.name} locked. Recalculation will preserve it.`;render();}
+    if(event.target.closest("[data-stage-approve]")){if(!group.manualCombination&&hasSchoolConflict(group.classes)){state.notice="Two classes at the same school cannot perform the same routine.";render();return;}if(String(group.id).startsWith("cross-")){group.requirement=majorityRecitalRequirement(group.classes,group.requirement);group.id=crypto.randomUUID();}group.decision="approved";await persistGroup(group);state.notice=`${group.name} approved.`;render();}
+    if(event.target.closest("[data-stage-lock]")){if(!group.manualCombination&&hasSchoolConflict(group.classes)){state.notice="Two classes at the same school cannot perform the same routine.";render();return;}if(String(group.id).startsWith("cross-")){group.requirement=majorityRecitalRequirement(group.classes,group.requirement);group.id=crypto.randomUUID();}group.decision="locked";await persistGroup(group);state.notice=`${group.name} locked. Recalculation will preserve it.`;render();}
     if(event.target.closest("[data-stage-reject-match]")){
       if(!group.crossTeacher||group.decision!=="suggested")return;
       const previousGroups=[...state.groups],previousRejected=[...state.rejectedMatches];
