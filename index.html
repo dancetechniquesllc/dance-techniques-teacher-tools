@@ -49293,7 +49293,15 @@
       const reason = oneTimeTaylorCoverage
         ? "One-time Taylor coverage after Kara's final day"
         : "Scheduled class in this pay period";
-      return payrollClassDatesBetween(rosterClass, effectiveStart, end, reason);
+      const dates = payrollClassDatesBetween(rosterClass, effectiveStart, end, reason);
+      if (payrollState.month !== "2027-01" || payrollState.sequence !== "1") return dates;
+      const teacher = teachers.find((item) => item.id === rosterClass.teacherId);
+      const school = String(rosterClass.schoolName || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      if (payrollNormalizedTeacherName(teacher) !== "taylor smith" ||
+          !["kiddie academy firewheel", "primrose firewheel", "primrose school of firewheel"].includes(school)) return dates;
+      return dates.map((entry) => entry.status === "payable" && entry.date.startsWith("2026-12-")
+        ? { ...entry, status: "excluded", reason: "Taylor did not teach at this school in December" }
+        : entry);
     };
     const payrollTeacherCommissionOptions = [2, 2.5, 3, 3.5, 4, 4.5, 5];
     const payrollTeacherCommissionRate = (teacherId) => {
