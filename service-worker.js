@@ -1,4 +1,4 @@
-const CACHE_NAME = "my-dance-techniques-v395-january-payday";
+const CACHE_NAME = "my-dance-techniques-v396-payroll-check-ins";
 const CORE_ASSETS = [
   "./director-family-messenger.js",
   "./director-family-messenger.css",

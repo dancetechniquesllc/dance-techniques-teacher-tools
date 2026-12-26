@@ -49275,6 +49275,54 @@
       const teacher = teachers.find((item) => item.id === rosterClass.teacherId);
       return payrollEffectiveTier(teacher) === "tier_b_teacher";
     });
+    const payrollCheckInRun = () => {
+      if (payrollState.status === "paid") return "";
+      const payday = payrollDateKey(payrollPayday());
+      return payday >= "2027-01-15" ? payday : "";
+    };
+    let payrollCheckInEvidence = null;
+    const payrollCheckInKey = (classId, date) => `${classId}:${date}`;
+    const loadPayrollCheckIns = async () => {
+      const run = payrollCheckInRun();
+      if (!run) return;
+      const profileId = window.dtCurrentProfile?.id;
+      const evidence = { run, profileId, dates: null, failed: false };
+      payrollCheckInEvidence = evidence;
+      try {
+        const { start, end } = payrollPayPeriodRange();
+        const startKey = payrollDateKey(start);
+        const endKey = payrollDateKey(end);
+        const dates = new Set();
+        const pageSize = 500;
+        let after = null;
+        for (;;) {
+          let query = window.dtSupabase.from("class_attendance_records")
+            .select("id,dance_class_id,attendance_date")
+            .gte("attendance_date", startKey).lte("attendance_date", endKey)
+            .in("status", ["present", "tardy"]).not("check_in_at", "is", null)
+            .order("id").limit(pageSize);
+          if (after) query = query.gt("id", after);
+          const { data, error } = await query;
+          if (error) throw error;
+          data.forEach((record) => dates.add(payrollCheckInKey(record.dance_class_id, record.attendance_date)));
+          if (data.length < pageSize) break;
+          const next = data.at(-1).id;
+          if (!next || next === after) throw new Error("Check-in loading did not advance.");
+          after = next;
+        }
+        evidence.dates = dates;
+      } catch {
+        evidence.failed = true;
+        throw new Error("Recorded check-ins could not load. Retry before approving payroll.");
+      }
+      if (payrollCheckInEvidence !== evidence || payrollCheckInRun() !== run || window.dtCurrentProfile?.id !== profileId) {
+        throw new Error("The payroll period changed. Review the selected period again.");
+      }
+    };
+    const payrollCurrentCheckInEvidence = (run) => (
+      payrollCheckInEvidence?.run === run && payrollCheckInEvidence.profileId === window.dtCurrentProfile?.id
+        ? payrollCheckInEvidence : null
+    );
     const payrollTaylorCoverageSchools = new Set([
       "Arka Montessori Lavon",
       "Big Blue Marble Adademy Murphy",
@@ -49294,6 +49342,13 @@
         ? "One-time Taylor coverage after Kara's final day"
         : "Scheduled class in this pay period";
       const dates = payrollClassDatesBetween(rosterClass, effectiveStart, end, reason);
+      const checkInRun = payrollCheckInRun();
+      if (checkInRun) {
+        const checkedIn = payrollCurrentCheckInEvidence(checkInRun)?.dates;
+        return dates.map((entry) => entry.status === "payable" && !checkedIn?.has(payrollCheckInKey(rosterClass.id, entry.date))
+          ? { ...entry, status: "excluded", reason: checkedIn ? "No dancer check-in recorded" : "Check-ins unavailable" }
+          : entry);
+      }
       if (payrollState.month !== "2027-01" || payrollState.sequence !== "1") return dates;
       const teacher = teachers.find((item) => item.id === rosterClass.teacherId);
       const school = String(rosterClass.schoolName || "").trim().toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -49721,6 +49776,10 @@
       return 1;
     };
     const payrollStatementBatch = () => {
+      const checkInRun = payrollCheckInRun();
+      if (checkInRun && !payrollCurrentCheckInEvidence(checkInRun)?.dates) {
+        throw new Error("Recorded check-ins must load before finalizing statements.");
+      }
       const preview = calculatePayrollPreview();
       if (preview.issues) throw new Error("Resolve payroll issues before finalizing statements.");
       return preview.summaries.map(item => {
@@ -49845,6 +49904,7 @@
       if (!window.dtSupabase || document.body.dataset.tourMode === "true") throw new Error("Sign in to finalize payroll. Tour mode cannot issue pay statements.");
       let batch = payrollState.approvedStatements;
       if (!batch?.length || batch.some(s => s.month !== payrollState.month || s.sequence !== Number(payrollState.sequence))) throw new Error("Review and approve payroll before issuing statements.");
+      await loadPayrollCheckIns();
       const currentBatch = payrollStatementBatch();
       if (Number(payrollState.approvedCalculationVersion || 0) < 4) {
         payrollState.approvedStatements = currentBatch;
@@ -49858,7 +49918,7 @@
         payrollState.approvedStatements = null;
         scheduleAppDataSave();
         renderPayrollWizard();
-        throw new Error("Payroll totals changed. Review Makayla and Taylor’s restored class pay, then approve payroll again.");
+        throw new Error("Payroll totals changed. Review the updated payroll before approving again.");
       }
       // Generate all PDFs before committing; layout failures cannot leave a half-issued run.
       const logo = await fetch("assets/dance-techniques-logo-only.png").then(r=>r.arrayBuffer());
@@ -49911,7 +49971,20 @@
       wizard.hidden = false;
       const current = Math.max(0, Math.min(payrollSteps.length - 1, Number(payrollState.currentStep) || 0));
       list.innerHTML = payrollSteps.map(([title], index) => `<button class="payroll-step-button ${current === index ? "is-active" : ""} ${(payrollState.completedSteps || []).includes(index) ? "is-complete" : ""}" type="button" data-payroll-step="${index}"><span>${(payrollState.completedSteps || []).includes(index) ? "✓" : index + 1}</span><strong>${escapeText(title)}</strong></button>`).join("");
-      panel.innerHTML = payrollStepMarkup(current);
+      const checkInRun = payrollCheckInRun();
+      const evidence = checkInRun && payrollCurrentCheckInEvidence(checkInRun);
+      if (checkInRun && !evidence?.dates) {
+        panel.innerHTML = evidence?.failed
+          ? '<p role="alert">Recorded check-ins could not load.</p><button type="button" id="retry-payroll-check-ins">Retry Check-Ins</button>'
+          : '<p role="status">Loading recorded check-ins…</p>';
+        if (!evidence) {
+          loadPayrollCheckIns().catch(() => {}).finally(() => {
+            if (!wizard.hidden && payrollCheckInRun() === checkInRun) renderPayrollWizard();
+          });
+        }
+      } else {
+        panel.innerHTML = payrollStepMarkup(current);
+      }
       renderPayrollLanding();
     };
 
@@ -50154,7 +50227,12 @@
         catch (error) { const field = document.getElementById("payroll-copy-summary"); field?.focus(); field?.select(); showToast("Select and copy the summary below."); }
         return;
       }
-      if (event.target.closest("#approve-payroll")) { try { const reviewed=JSON.stringify(payrollStatementBatch()); if(!await DTWorkClock.load()) throw new Error("Working hours could not refresh. Please try again."); await loadConfirmedEnrollmentTuition(payrollState.month); const refreshed=payrollStatementBatch(); if(reviewed!==JSON.stringify(refreshed)){payrollState.currentStep=5;renderPayrollWizard();showToast("Tuition or working hours changed. Please review the updated payroll before approving.");return;} payrollState.approvedStatements = refreshed; payrollState.approvedCalculationVersion = 4; (payrollState.refundRecords || []).filter((entry) => entry.teacherAlreadyPaid && Number(entry.payrollDeductionAmount) > 0 && !entry.appliedPayrollMonth).forEach((entry) => { entry.appliedPayrollMonth = payrollState.month; entry.appliedPayrollSequence = payrollState.sequence; entry.appliedAt = new Date().toISOString(); }); } catch(error) { showToast(error.message); return; } payrollState.status = "approved"; payrollState.approvedAt = new Date().toISOString(); payrollState.currentStep = 8; renderPayrollWizard(); scheduleAppDataSave(); showToast("Payroll approved and locked"); return; }
+      if (event.target.closest("#retry-payroll-check-ins")) {
+        payrollCheckInEvidence = null;
+        renderPayrollWizard();
+        return;
+      }
+      if (event.target.closest("#approve-payroll")) { try { const run = payrollRunKey(payrollState.month, payrollState.sequence); const reviewed=JSON.stringify(payrollStatementBatch()); if(!await DTWorkClock.load()) throw new Error("Working hours could not refresh. Please try again."); await loadConfirmedEnrollmentTuition(payrollState.month); if (run !== payrollRunKey(payrollState.month, payrollState.sequence)) throw new Error("The payroll period changed. Review it again."); await loadPayrollCheckIns(); const refreshed=payrollStatementBatch(); if(reviewed!==JSON.stringify(refreshed)){payrollState.currentStep=5;renderPayrollWizard();showToast("Tuition, working hours, or check-ins changed. Please review the updated payroll before approving.");return;} payrollState.approvedStatements = refreshed; payrollState.approvedCalculationVersion = 4; (payrollState.refundRecords || []).filter((entry) => entry.teacherAlreadyPaid && Number(entry.payrollDeductionAmount) > 0 && !entry.appliedPayrollMonth).forEach((entry) => { entry.appliedPayrollMonth = payrollState.month; entry.appliedPayrollSequence = payrollState.sequence; entry.appliedAt = new Date().toISOString(); }); } catch(error) { renderPayrollWizard(); showToast(error.message); return; } payrollState.status = "approved"; payrollState.approvedAt = new Date().toISOString(); payrollState.currentStep = 8; renderPayrollWizard(); scheduleAppDataSave(); showToast("Payroll approved and locked"); return; }
       if (event.target.closest("#mark-payroll-paid")) {
         const button=event.target.closest("#mark-payroll-paid");button.disabled=true;
         try { await finalizePayrollPayStubs(); payrollState.status="paid";payrollState.paidAt=new Date().toISOString();renderPayrollWizard();scheduleAppDataSave();showToast("Payroll marked paid - statements posted to Teacher Tools"); }
